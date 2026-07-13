@@ -10,13 +10,30 @@ function normalizeSmtpPass(value) {
   return String(value ?? "").replace(/\s+/g, "").trim();
 }
 
+function isSmtpNetworkBlocked(error) {
+  const message = error?.message ?? "";
+  return (
+    /ENETUNREACH|ETIMEDOUT|ECONNREFUSED|EHOSTUNREACH|timeout/i.test(message) ||
+    error?.code === "ENETUNREACH" ||
+    error?.code === "ETIMEDOUT"
+  );
+}
+
 export class NodemailerEmailService extends IEmailService {
   constructor() {
     super();
     this.transporter = null;
   }
 
+  hasResend() {
+    return Boolean(process.env.RESEND_API_KEY?.trim());
+  }
+
   isConfigured() {
+    if (this.hasResend()) {
+      return true;
+    }
+
     const hasAuth =
       Boolean(process.env.SMTP_USER?.trim()) &&
       Boolean(normalizeSmtpPass(process.env.SMTP_PASS));
@@ -32,7 +49,7 @@ export class NodemailerEmailService extends IEmailService {
       return this.transporter;
     }
 
-    if (!this.isConfigured()) {
+    if (this.hasResend() || !this.isConfigured()) {
       return null;
     }
 
@@ -47,26 +64,36 @@ export class NodemailerEmailService extends IEmailService {
       secure,
       requireTLS: !secure,
       auth: { user, pass },
+      // Render Free bloquea SMTP; acotar espera para no colgar la UI ~2 min.
+      connectionTimeout: 8_000,
+      greetingTimeout: 8_000,
+      socketTimeout: 12_000,
+      family: 4,
     });
 
     return this.transporter;
   }
 
   getFromAddress() {
-    const from = process.env.SMTP_FROM?.trim();
+    const from =
+      process.env.RESEND_FROM?.trim() ||
+      process.env.SMTP_FROM?.trim() ||
+      process.env.SMTP_USER?.trim();
+
     if (from) {
       return from.replace(/^"|"$/g, "");
     }
 
-    return process.env.SMTP_USER?.trim() || "LinkChat <noreply@linkchat.local>";
+    if (this.hasResend()) {
+      return "LinkChat <onboarding@resend.dev>";
+    }
+
+    return "LinkChat <noreply@linkchat.local>";
   }
 
   getMirrorInbox() {
-    return (
-      process.env.SMTP_MIRROR_TO?.trim() ||
-      process.env.SMTP_USER?.trim() ||
-      null
-    );
+    // Solo si se pide explícito. Antes se copiaba siempre a SMTP_USER y duplicaba el envío.
+    return process.env.SMTP_MIRROR_TO?.trim() || null;
   }
 
   getLogoAttachments() {
@@ -74,16 +101,50 @@ export class NodemailerEmailService extends IEmailService {
     return logo ? [logo] : [];
   }
 
-  async deliver({ to, subject, html, text, purpose, code, codeTypeLabel }) {
-    const transporter = this.getTransporter();
+  async deliverViaResend({ to, subject, html, text }) {
+    const apiKey = process.env.RESEND_API_KEY.trim();
+    const from = this.getFromAddress();
 
-    if (!transporter) {
-      // Sin SMTP: no tumbar el flujo. El código queda en logs de Render/local.
-      console.warn(
-        `[email] SMTP no configurado. ${purpose} → ${to} | código: ${code ?? "(n/a)"}`,
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [to],
+        subject,
+        html,
+        text,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+
+    const rawText = await response.text();
+    let data = {};
+
+    try {
+      data = rawText ? JSON.parse(rawText) : {};
+    } catch {
+      data = { message: rawText };
+    }
+
+    if (!response.ok) {
+      const error = new Error(
+        data.message ?? data.error ?? `Resend HTTP ${response.status}`,
       );
+      error.statusCode = response.status;
+      throw error;
+    }
+
+    return { delivered: true, messageId: data.id ?? null };
+  }
+
+  async deliver({ to, subject, html, text, purpose, code, codeTypeLabel }) {
+    if (!this.isConfigured()) {
       console.warn(
-        "[email] Configura SMTP_HOST, SMTP_USER, SMTP_PASS y SMTP_FROM en las env vars del servidor.",
+        `[email] SMTP/Resend no configurado. ${purpose} → ${to} | código: ${code ?? "(n/a)"}`,
       );
       return { delivered: false, messageId: null, fallback: "console" };
     }
@@ -93,19 +154,30 @@ export class NodemailerEmailService extends IEmailService {
     const attachments = this.getLogoAttachments();
 
     try {
-      const info = await transporter.sendMail({
-        from,
-        to,
-        subject,
-        text,
-        html,
-        replyTo: process.env.SMTP_USER?.trim(),
-        attachments,
-      });
+      let result;
 
-      console.info(
-        `[email] ${purpose} enviado a ${to} (messageId: ${info.messageId})`,
-      );
+      if (this.hasResend()) {
+        result = await this.deliverViaResend({ to, subject, html, text });
+        console.info(
+          `[email] ${purpose} enviado vía Resend a ${to} (id: ${result.messageId})`,
+        );
+      } else {
+        const transporter = this.getTransporter();
+        const info = await transporter.sendMail({
+          from,
+          to,
+          subject,
+          text,
+          html,
+          replyTo: process.env.SMTP_USER?.trim(),
+          attachments,
+        });
+
+        result = { delivered: true, messageId: info.messageId };
+        console.info(
+          `[email] ${purpose} enviado a ${to} (messageId: ${info.messageId})`,
+        );
+      }
 
       if (
         mirror &&
@@ -121,26 +193,48 @@ export class NodemailerEmailService extends IEmailService {
           badgeLabel: typeLabel,
           codeTypeLabel: typeLabel,
         });
+        const mirrorText = `Copia LinkChat\nTipo: ${typeLabel}\nDestinatario: ${to}\nCódigo: ${code}\n\n${text}`;
+        const mirrorSubject = `[LinkChat] ${typeLabel} para ${to}`;
 
-        const mirrorInfo = await transporter.sendMail({
-          from,
-          to: mirror,
-          subject: `[LinkChat] ${typeLabel} para ${to}`,
-          text: `Copia LinkChat\nTipo: ${typeLabel}\nDestinatario: ${to}\nCódigo: ${code}\n\n${text}`,
-          html: mirrorHtml,
-          attachments,
-        });
+        if (this.hasResend()) {
+          await this.deliverViaResend({
+            to: mirror,
+            subject: mirrorSubject,
+            html: mirrorHtml,
+            text: mirrorText,
+          });
+        } else {
+          const transporter = this.getTransporter();
+          await transporter.sendMail({
+            from,
+            to: mirror,
+            subject: mirrorSubject,
+            text: mirrorText,
+            html: mirrorHtml,
+            attachments,
+          });
+        }
 
-        console.info(
-          `[email] copia ${purpose} enviada a ${mirror} (messageId: ${mirrorInfo.messageId})`,
+        console.info(`[email] copia ${purpose} enviada a ${mirror}`);
+      }
+
+      return result;
+    } catch (error) {
+      console.error(`[email] Falló envío ${purpose} a ${to}:`, error.message);
+
+      if (!this.hasResend() && isSmtpNetworkBlocked(error)) {
+        throw new AppError(
+          "Render Free bloquea SMTP (puertos 587/465). Configura RESEND_API_KEY (API HTTPS) o sube el plan de Render.",
+          502,
+          {
+            code: "SMTP_BLOCKED_BY_HOST",
+            reason: error.message,
+          },
         );
       }
 
-      return { delivered: true, messageId: info.messageId };
-    } catch (error) {
-      console.error(`[email] Falló envío ${purpose} a ${to}:`, error.message);
       throw new AppError(
-        "No se pudo enviar el correo de verificación. Revisa tu configuración SMTP.",
+        "No se pudo enviar el correo de verificación. Revisa tu configuración de email.",
         502,
         {
           code: "SMTP_SEND_FAILED",

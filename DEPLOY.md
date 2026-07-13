@@ -62,10 +62,20 @@ Health check del backend: https://linck-chat.onrender.com/health
 | `SMTP_USER` | Usuario SMTP — **secreto en el dashboard** |
 | `SMTP_PASS` | Contraseña / app password SMTP — **secreto en el dashboard** |
 | `SMTP_FROM` | Remitente visible, ej. `LinkChat <noreply@tudominio.com>` |
+| `RESEND_API_KEY` | **Recomendado en Render Free** — API key de Resend (HTTPS; evita el bloqueo SMTP) |
+| `RESEND_FROM` | Remitente Resend, ej. `LinkChat <onboarding@resend.dev>` o dominio verificado |
 
 **No configurar `PORT`:** Render lo inyecta solo.
 
-**Importante:** sin `SMTP_*` en Render, forgot-password / verificación no envían correo (el código sale en los logs del servicio). Para producción real, configura las variables SMTP arriba (Gmail App Password recomendado).
+**Importante — Render Free bloquea SMTP** (puertos `25`, `465`, `587`). Gmail SMTP **no funciona** en el plan Free: la UI se queda cargando y luego falla.
+
+Opciones:
+1. **Recomendado en Free:** usa [Resend](https://resend.com) (API HTTPS, puerto 443):
+   - `RESEND_API_KEY` = tu API key
+   - `RESEND_FROM` = remitente verificado (ej. `LinkChat <onboarding@resend.dev>` solo envía a tu email de Resend; para producción verifica un dominio)
+2. **O** sube el servicio de Render a un plan de pago para desbloquear SMTP y seguir con `SMTP_*` (Gmail).
+
+Las variables `SMTP_*` siguen siendo válidas en local y en Render de pago.
 
 ### Nota Free de Render
 
