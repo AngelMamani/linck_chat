@@ -78,11 +78,14 @@ export class NodemailerEmailService extends IEmailService {
     const transporter = this.getTransporter();
 
     if (!transporter) {
-      throw new AppError(
-        "SMTP no configurado. Completa SMTP_USER y SMTP_PASS (App Password de Gmail) en backend/.env.",
-        503,
-        { code: "SMTP_NOT_CONFIGURED" },
+      // Sin SMTP: no tumbar el flujo. El código queda en logs de Render/local.
+      console.warn(
+        `[email] SMTP no configurado. ${purpose} → ${to} | código: ${code ?? "(n/a)"}`,
       );
+      console.warn(
+        "[email] Configura SMTP_HOST, SMTP_USER, SMTP_PASS y SMTP_FROM en las env vars del servidor.",
+      );
+      return { delivered: false, messageId: null, fallback: "console" };
     }
 
     const from = this.getFromAddress();

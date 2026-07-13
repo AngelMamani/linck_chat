@@ -65,7 +65,7 @@ Health check del backend: https://linck-chat.onrender.com/health
 
 **No configurar `PORT`:** Render lo inyecta solo.
 
-Sin SMTP configurado, el backend solo imprime el código en logs (útil en local; en producción conviene configurar SMTP).
+**Importante:** sin `SMTP_*` en Render, forgot-password / verificación no envían correo (el código sale en los logs del servicio). Para producción real, configura las variables SMTP arriba (Gmail App Password recomendado).
 
 ### Nota Free de Render
 
