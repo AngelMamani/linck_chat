@@ -1,5 +1,5 @@
+import "dotenv/config";
 import http from "http";
-import dotenv from "dotenv";
 import { Server } from "socket.io";
 
 import app from "./http/app.js";
@@ -7,8 +7,6 @@ import { connectDB, disconnectDB } from "../infrastructure/index.js";
 import { validateEnv } from "../infrastructure/config/env.js";
 import { socketCorsOptions } from "../infrastructure/config/cors.js";
 import { configureChatSocket } from "./sockets/chat.socket.js";
-
-dotenv.config();
 
 validateEnv();
 await connectDB();

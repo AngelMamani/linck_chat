@@ -23,7 +23,12 @@ export class HttpClient {
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-      throw new Error(data?.message ?? data?.error ?? "No se pudo completar la solicitud");
+      const error = new Error(
+        data?.message ?? data?.error ?? "No se pudo completar la solicitud",
+      );
+      error.status = response.status;
+      error.details = data?.details ?? null;
+      throw error;
     }
 
     return data;

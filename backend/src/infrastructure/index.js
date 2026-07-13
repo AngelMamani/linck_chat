@@ -10,6 +10,8 @@ export * from "./persistence/mongoose/mappers/index.js";
 export { JwtTokenService } from "./security/JwtTokenService.js";
 export { BcryptPasswordHasher } from "./security/BcryptPasswordHasher.js";
 export { CryptoInvitationCodeGenerator } from "./security/CryptoInvitationCodeGenerator.js";
+export { VerificationCodeService } from "./security/VerificationCodeService.js";
+export { NodemailerEmailService } from "./email/NodemailerEmailService.js";
 
 export { S3AvatarStorageService } from "./storage/S3AvatarStorageService.js";
 

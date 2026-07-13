@@ -27,6 +27,41 @@ export class AuthApiRepository extends IAuthRepository {
     });
   }
 
+  async verifyEmail({ email, code }) {
+    return this.httpClient.request("/api/auth/verify-email", {
+      method: "POST",
+      body: JSON.stringify({ email, code }),
+    });
+  }
+
+  async resendVerification({ email }) {
+    return this.httpClient.request("/api/auth/resend-verification", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  }
+
+  async forgotPassword({ email }) {
+    return this.httpClient.request("/api/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  }
+
+  async verifyPasswordResetCode({ email, code }) {
+    return this.httpClient.request("/api/auth/verify-reset-code", {
+      method: "POST",
+      body: JSON.stringify({ email, code }),
+    });
+  }
+
+  async resetPassword({ email, code, password, resetToken }) {
+    return this.httpClient.request("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ email, code, password, resetToken }),
+    });
+  }
+
   async getCurrentUser() {
     return this.httpClient.request("/api/auth/me");
   }

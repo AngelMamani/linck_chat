@@ -11,6 +11,10 @@ export class IInvitationRepository {
     throw new Error("IInvitationRepository.findAll no implementado.");
   }
 
+  async findByServerId(_serverId) {
+    throw new Error("IInvitationRepository.findByServerId no implementado.");
+  }
+
   async create(_invitationData) {
     throw new Error("IInvitationRepository.create no implementado.");
   }
@@ -21,5 +25,9 @@ export class IInvitationRepository {
 
   async deactivateByCode(_code) {
     throw new Error("IInvitationRepository.deactivateByCode no implementado.");
+  }
+
+  async deleteByServerId(_serverId) {
+    throw new Error("IInvitationRepository.deleteByServerId no implementado.");
   }
 }

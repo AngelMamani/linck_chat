@@ -8,22 +8,22 @@ export class AppError extends Error {
 }
 
 export class ValidationError extends AppError {
-  constructor(message) {
-    super(message, 400);
+  constructor(message, details = null) {
+    super(message, 400, details);
     this.name = "ValidationError";
   }
 }
 
 export class UnauthorizedError extends AppError {
-  constructor(message = "No autorizado.") {
-    super(message, 401);
+  constructor(message = "No autorizado.", details = null) {
+    super(message, 401, details);
     this.name = "UnauthorizedError";
   }
 }
 
 export class ForbiddenError extends AppError {
-  constructor(message = "No tienes permiso para realizar esta acción.") {
-    super(message, 403);
+  constructor(message = "No tienes permiso para realizar esta acción.", details = null) {
+    super(message, 403, details);
     this.name = "ForbiddenError";
   }
 }

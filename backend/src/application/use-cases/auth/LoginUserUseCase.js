@@ -23,7 +23,7 @@ export class LoginUserUseCase {
     const validatedPassword = Password.create(password);
 
     const userDocument = await this.userRepository.findByEmailWithPassword(
-      normalizedEmail.value
+      normalizedEmail.value,
     );
 
     if (!userDocument || !userDocument.passwordHash) {
@@ -32,11 +32,21 @@ export class LoginUserUseCase {
 
     const isValidPassword = await this.passwordHasher.compare(
       validatedPassword.value,
-      userDocument.passwordHash
+      userDocument.passwordHash,
     );
 
     if (!isValidPassword) {
       throw new UnauthorizedError("Credenciales incorrectas.");
+    }
+
+    if (userDocument.emailVerified === false) {
+      throw new UnauthorizedError(
+        "Debes verificar tu correo antes de iniciar sesión.",
+        {
+          code: "EMAIL_NOT_VERIFIED",
+          email: normalizedEmail.value,
+        },
+      );
     }
 
     const user = User.fromPersistence(userDocument);

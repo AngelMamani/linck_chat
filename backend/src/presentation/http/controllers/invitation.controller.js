@@ -10,8 +10,10 @@ import {
 export async function createInvitation(req, res) {
   try {
     const result = await createInvitationUseCase.execute({
-      ...req.body,
+      serverId: req.body.serverId,
+      code: req.body.code,
       clientUrl: process.env.CLIENT_URL,
+      userId: req.user?._id ?? req.user?.id,
     });
     return res.status(201).json(result);
   } catch (error) {
@@ -21,7 +23,10 @@ export async function createInvitation(req, res) {
 
 export async function getInvitations(req, res) {
   try {
-    const result = await getInvitationsUseCase.execute();
+    const result = await getInvitationsUseCase.execute({
+      serverId: req.query.serverId,
+      userId: req.user?._id ?? req.user?.id,
+    });
     return res.json(result);
   } catch (error) {
     return sendHttpError(res, error, "Error al listar invitaciones.");
@@ -55,6 +60,7 @@ export async function disableInvitation(req, res) {
   try {
     const result = await disableInvitationUseCase.execute({
       code: req.params.code,
+      userId: req.user?._id ?? req.user?.id,
     });
     return res.json(result);
   } catch (error) {

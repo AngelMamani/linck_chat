@@ -22,4 +22,12 @@ export class IMemberRepository {
   async upsertActiveMembership(_data) {
     throw new Error("IMemberRepository.upsertActiveMembership no implementado.");
   }
+
+  async deactivateMembership(_userId, _serverId) {
+    throw new Error("IMemberRepository.deactivateMembership no implementado.");
+  }
+
+  async deleteByServerId(_serverId) {
+    throw new Error("IMemberRepository.deleteByServerId no implementado.");
+  }
 }

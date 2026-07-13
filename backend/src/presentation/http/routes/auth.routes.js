@@ -1,5 +1,14 @@
 import { Router } from "express";
-import { login, me, register } from "../controllers/auth.controller.js";
+import {
+  login,
+  me,
+  register,
+  verifyEmail,
+  resendVerification,
+  forgotPassword,
+  verifyPasswordResetCode,
+  resetPassword,
+} from "../controllers/auth.controller.js";
 import { requireAuth } from "../middlewares/auth.middleware.js";
 import { uploadAvatar } from "../middlewares/upload.middleware.js";
 
@@ -19,6 +28,11 @@ function handleAvatarUpload(req, res, next) {
 
 router.post("/register", handleAvatarUpload, register);
 router.post("/login", login);
+router.post("/verify-email", verifyEmail);
+router.post("/resend-verification", resendVerification);
+router.post("/forgot-password", forgotPassword);
+router.post("/verify-reset-code", verifyPasswordResetCode);
+router.post("/reset-password", resetPassword);
 router.get("/me", requireAuth, me);
 
 export default router;

@@ -16,7 +16,8 @@ export function toServerDto(server, role = "member") {
     id: server._id ?? server.id,
     name: server.name,
     description: server.description,
-    ownerId: server.ownerId,
+    ownerId: server.ownerId?._id ?? server.ownerId,
+    visibility: server.visibility === "private" ? "private" : "public",
     role,
   };
 }

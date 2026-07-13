@@ -10,5 +10,6 @@ export function toUserDto(user) {
     username: user.username?.value ?? user.username,
     avatarUrl: user.avatarUrl,
     status: user.status?.value ?? user.status,
+    emailVerified: user.emailVerified !== false,
   };
 }

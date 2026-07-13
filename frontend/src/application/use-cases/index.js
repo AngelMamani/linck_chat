@@ -25,6 +25,65 @@ export class LoginUserUseCase {
   }
 }
 
+export class VerifyEmailUseCase {
+  constructor(authRepository) {
+    this.authRepository = authRepository;
+  }
+
+  async execute({ email, code }) {
+    const data = await this.authRepository.verifyEmail({ email, code });
+    return {
+      ...data,
+      user: data.user ? toUserDto(data.user) : null,
+    };
+  }
+}
+
+export class ResendVerificationCodeUseCase {
+  constructor(authRepository) {
+    this.authRepository = authRepository;
+  }
+
+  execute({ email }) {
+    return this.authRepository.resendVerification({ email });
+  }
+}
+
+export class ForgotPasswordUseCase {
+  constructor(authRepository) {
+    this.authRepository = authRepository;
+  }
+
+  execute({ email }) {
+    return this.authRepository.forgotPassword({ email });
+  }
+}
+
+export class VerifyPasswordResetCodeUseCase {
+  constructor(authRepository) {
+    this.authRepository = authRepository;
+  }
+
+  execute({ email, code }) {
+    return this.authRepository.verifyPasswordResetCode({ email, code });
+  }
+}
+
+export class ResetPasswordUseCase {
+  constructor(authRepository) {
+    this.authRepository = authRepository;
+  }
+
+  execute({ email, code, password, resetToken }) {
+    return this.authRepository.resetPassword({
+      email,
+      code,
+      password,
+      resetToken,
+    });
+  }
+}
+
 export class SaveAuthSessionUseCase {
   constructor(tokenStorage, userStorage) {
     this.tokenStorage = tokenStorage;
@@ -97,6 +156,46 @@ export class GetServersUseCase {
   }
 }
 
+export class CreateServerUseCase {
+  constructor(serverRepository) {
+    this.serverRepository = serverRepository;
+  }
+
+  execute({ name, description, visibility }) {
+    return this.serverRepository.create({ name, description, visibility });
+  }
+}
+
+export class AssertServerOwnerUseCase {
+  constructor(serverRepository) {
+    this.serverRepository = serverRepository;
+  }
+
+  execute({ serverId }) {
+    return this.serverRepository.assertOwner(serverId);
+  }
+}
+
+export class UpdateServerVisibilityUseCase {
+  constructor(serverRepository) {
+    this.serverRepository = serverRepository;
+  }
+
+  execute({ serverId, visibility }) {
+    return this.serverRepository.updateVisibility(serverId, visibility);
+  }
+}
+
+export class DeleteServerUseCase {
+  constructor(serverRepository) {
+    this.serverRepository = serverRepository;
+  }
+
+  execute({ serverId }) {
+    return this.serverRepository.deleteServer(serverId);
+  }
+}
+
 export class GetServerByIdUseCase {
   constructor(serverRepository) {
     this.serverRepository = serverRepository;
@@ -127,6 +226,16 @@ export class JoinServerUseCase {
   }
 }
 
+export class LeaveServerUseCase {
+  constructor(memberRepository) {
+    this.memberRepository = memberRepository;
+  }
+
+  execute({ serverId }) {
+    return this.memberRepository.leaveServer(serverId);
+  }
+}
+
 export class GetServerMembersUseCase {
   constructor(memberRepository) {
     this.memberRepository = memberRepository;
@@ -134,6 +243,26 @@ export class GetServerMembersUseCase {
 
   execute({ serverId }) {
     return this.memberRepository.getServerMembers(serverId);
+  }
+}
+
+export class UpdateMemberRoleUseCase {
+  constructor(memberRepository) {
+    this.memberRepository = memberRepository;
+  }
+
+  execute({ serverId, userId, role }) {
+    return this.memberRepository.updateMemberRole(serverId, userId, role);
+  }
+}
+
+export class RemoveServerMemberUseCase {
+  constructor(memberRepository) {
+    this.memberRepository = memberRepository;
+  }
+
+  execute({ serverId, userId }) {
+    return this.memberRepository.removeMember(serverId, userId);
   }
 }
 
@@ -147,13 +276,49 @@ export class GetInvitationByCodeUseCase {
   }
 }
 
+export class CreateInvitationUseCase {
+  constructor(invitationRepository) {
+    this.invitationRepository = invitationRepository;
+  }
+
+  execute({ serverId }) {
+    return this.invitationRepository.create(serverId);
+  }
+}
+
+export class ListServerInvitationsUseCase {
+  constructor(invitationRepository) {
+    this.invitationRepository = invitationRepository;
+  }
+
+  execute({ serverId }) {
+    return this.invitationRepository.listByServer(serverId);
+  }
+}
+
+export class DisableInvitationUseCase {
+  constructor(invitationRepository) {
+    this.invitationRepository = invitationRepository;
+  }
+
+  execute({ code }) {
+    return this.invitationRepository.disable(code);
+  }
+}
+
 export class JoinInvitationUseCase {
   constructor(invitationRepository) {
     this.invitationRepository = invitationRepository;
   }
 
   execute({ code }) {
-    return this.invitationRepository.joinByCode(code);
+    const normalizedCode = String(code ?? "")
+      .trim()
+      .replace(/^.*\/invite\//i, "")
+      .replace(/\/$/, "")
+      .toLowerCase();
+
+    return this.invitationRepository.joinByCode(normalizedCode);
   }
 }
 
@@ -164,7 +329,13 @@ export class ResolveInvitationUseCase {
   }
 
   async execute({ code }) {
-    const data = await this.invitationRepository.getByCode(code);
+    const normalizedCode = String(code ?? "")
+      .trim()
+      .replace(/^.*\/invite\//i, "")
+      .replace(/\/$/, "")
+      .toLowerCase();
+
+    const data = await this.invitationRepository.getByCode(normalizedCode);
     const invitation = data.invitation ?? data;
     const inviteServer = invitation.serverId ?? invitation.server;
 
@@ -177,7 +348,11 @@ export class ResolveInvitationUseCase {
         ? toServerDto(inviteServer)
         : await this.serverRepository.getById(inviteServer);
 
-    return { code, invitation, server };
+    return {
+      code: invitation.code ?? normalizedCode,
+      invitation,
+      server,
+    };
   }
 }
 
@@ -188,6 +363,26 @@ export class GetServerChannelsUseCase {
 
   execute({ serverId }) {
     return this.channelRepository.getByServerId(serverId);
+  }
+}
+
+export class CreateTextChannelUseCase {
+  constructor(channelRepository) {
+    this.channelRepository = channelRepository;
+  }
+
+  execute({ serverId, name }) {
+    return this.channelRepository.create({ serverId, name });
+  }
+}
+
+export class DeleteTextChannelUseCase {
+  constructor(channelRepository) {
+    this.channelRepository = channelRepository;
+  }
+
+  execute({ channelId }) {
+    return this.channelRepository.delete(channelId);
   }
 }
 
@@ -202,17 +397,61 @@ export class GetChannelMessagesUseCase {
 }
 
 export class CreateVoiceChannelUseCase {
-  constructor(voicePresenceRepository) {
+  constructor(voicePresenceRepository, serverRepository) {
     this.voicePresenceRepository = voicePresenceRepository;
+    this.serverRepository = serverRepository;
   }
 
-  execute({ serverId, name, user }) {
+  async execute({ serverId, name, user }) {
+    await this.serverRepository.assertOwner(serverId);
     return this.voicePresenceRepository.createChannel({ serverId, name, user });
+  }
+}
+
+export class DeleteVoiceChannelUseCase {
+  constructor(voicePresenceRepository, serverRepository) {
+    this.voicePresenceRepository = voicePresenceRepository;
+    this.serverRepository = serverRepository;
+  }
+
+  async execute({ serverId, channelId }) {
+    await this.serverRepository.assertOwner(serverId);
+    return this.voicePresenceRepository.deleteChannel({ serverId, channelId });
   }
 }
 
 export class BuildVoiceMeetingIdUseCase {
   execute({ serverId, channelId }) {
     return VoiceMeetingId.build(serverId, channelId);
+  }
+}
+
+export class ListDirectConversationsUseCase {
+  constructor(directMessageRepository) {
+    this.directMessageRepository = directMessageRepository;
+  }
+
+  execute() {
+    return this.directMessageRepository.listConversations();
+  }
+}
+
+export class OpenDirectConversationUseCase {
+  constructor(directMessageRepository) {
+    this.directMessageRepository = directMessageRepository;
+  }
+
+  execute({ targetUserId }) {
+    return this.directMessageRepository.openConversation({ targetUserId });
+  }
+}
+
+export class GetDirectMessagesUseCase {
+  constructor(directMessageRepository) {
+    this.directMessageRepository = directMessageRepository;
+  }
+
+  execute({ conversationId }) {
+    return this.directMessageRepository.getMessages({ conversationId });
   }
 }

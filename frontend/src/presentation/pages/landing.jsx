@@ -11,7 +11,6 @@ import {
   UsersRound,
 } from 'lucide-react'
 import AppLogo from '../components/app-logo'
-import ThemeToggle from '../components/theme-toggle'
 
 const features = [
   {
@@ -73,7 +72,6 @@ function LandingPage({ currentUser, onJoinInvite, onLogin, onRegister, onEnterAp
             </a>
           </div>
           <div className="flex items-center gap-2">
-            <ThemeToggle />
             {currentUser ? (
               <button
                 type="button"

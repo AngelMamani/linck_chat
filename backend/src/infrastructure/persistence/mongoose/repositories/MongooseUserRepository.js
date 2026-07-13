@@ -6,10 +6,18 @@ export class MongooseUserRepository extends IUserRepository {
     return User.findOne({ email }).select("+passwordHash");
   }
 
+  async findByEmail(email) {
+    return User.findOne({ email }).select("+passwordHash");
+  }
+
+  async findByUsername(username) {
+    return User.findOne({ username }).select("email username emailVerified");
+  }
+
   async findByEmailOrUsername(email, username) {
     return User.findOne({
       $or: [{ email }, { username }],
-    }).select("email username");
+    }).select("email username emailVerified");
   }
 
   async findById(id) {
@@ -46,5 +54,18 @@ export class MongooseUserRepository extends IUserRepository {
         runValidators: true,
       }
     );
+  }
+
+  async updatePresence(userId, { status, lastSeen }) {
+    return User.findByIdAndUpdate(
+      userId,
+      {
+        $set: {
+          status,
+          lastSeen: lastSeen ?? null,
+        },
+      },
+      { returnDocument: "after" },
+    ).select("-passwordHash");
   }
 }

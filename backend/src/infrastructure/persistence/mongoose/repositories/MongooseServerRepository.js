@@ -12,11 +12,21 @@ export class MongooseServerRepository extends IServerRepository {
       .sort({ createdAt: -1 });
   }
 
+  async findPublic() {
+    return Server.find({ visibility: { $ne: "private" } })
+      .populate("ownerId", "username status")
+      .sort({ createdAt: -1 });
+  }
+
   async create(serverData) {
     return Server.create(serverData);
   }
 
   async save(server) {
     return server.save();
+  }
+
+  async deleteById(id) {
+    return Server.findByIdAndDelete(id);
   }
 }

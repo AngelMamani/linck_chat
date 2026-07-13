@@ -15,4 +15,27 @@ export class InvitationApiRepository extends IInvitationRepository {
       method: "POST",
     });
   }
+
+  async create(serverId) {
+    return this.httpClient.request("/api/invitations", {
+      method: "POST",
+      body: JSON.stringify({ serverId }),
+    });
+  }
+
+  async listByServer(serverId) {
+    const data = await this.httpClient.request(
+      `/api/invitations?serverId=${encodeURIComponent(serverId)}`,
+    );
+    return data.invitations ?? [];
+  }
+
+  async disable(code) {
+    return this.httpClient.request(
+      `/api/invitations/${encodeURIComponent(code)}/disable`,
+      {
+        method: "PATCH",
+      },
+    );
+  }
 }

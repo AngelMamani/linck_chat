@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   Expand,
@@ -9,6 +9,7 @@ import {
   MessageCircle,
   Mic,
   MicOff,
+  Minimize2,
   MonitorUp,
   MoreHorizontal,
   PhoneOff,
@@ -45,95 +46,230 @@ function getStageLayout(tileCount) {
   return { columns, rows: Math.ceil(tileCount / columns) }
 }
 
+function getParticipantKey(participant) {
+  return String(participant.attendeeId ?? participant.userId)
+}
+
 function VoiceParticipantTile({
   participant,
   currentUserId,
   compact,
+  layout = 'grid',
+  showScreenContent = true,
+  bindCamera = true,
   isVideoEnabledOverride = false,
+  isScreenSharingOverride = null,
+  isFocused = false,
+  onSelect,
   registerVideoElement,
   unregisterVideoElement,
+  registerContentVideoElement,
+  unregisterContentVideoElement,
 }) {
   const videoRef = useRef(null)
+  const contentVideoRef = useRef(null)
   const isCurrentUser = String(participant.userId) === String(currentUserId)
   const displayName = participant.username || participant.name
-  const avatarSize = compact ? 'size-20 sm:size-24' : 'size-28 sm:size-36 md:size-40'
+  const avatarSize =
+    layout === 'strip'
+      ? 'size-12'
+      : compact
+        ? 'size-20 sm:size-24'
+        : 'size-28 sm:size-36 md:size-40'
   const isCameraOn = isCurrentUser
     ? Boolean(isVideoEnabledOverride)
     : Boolean(participant.isVideoEnabled)
-  const isScreenSharing = Boolean(participant.isScreenSharing)
-  const hasLiveVideo = isCameraOn && participant.tileId != null
-  const hasMedia = hasLiveVideo || isScreenSharing
-  const isMediaLoading = isCameraOn && participant.tileId == null && !isScreenSharing
-  const attendeeKey = participant.attendeeId ?? participant.userId
+  const isScreenSharing =
+    isScreenSharingOverride == null
+      ? Boolean(participant.isScreenSharing)
+      : Boolean(isScreenSharingOverride)
+  const shouldShowScreen = isScreenSharing && showScreenContent
+  const shouldBindCamera = bindCamera && isCameraOn
+  const hasLiveVideo = shouldBindCamera && participant.tileId != null
+  const hasLiveScreen = shouldShowScreen && participant.contentTileId != null
+  const isMediaLoading =
+    (shouldBindCamera && participant.tileId == null && !shouldShowScreen) ||
+    (shouldShowScreen && participant.contentTileId == null)
+  const attendeeKey = getParticipantKey(participant)
+  const isStrip = layout === 'strip'
+  const isStage = layout === 'stage'
+  const interactive = typeof onSelect === 'function'
 
   useEffect(() => {
-    if (!videoRef.current || !attendeeKey) return undefined
+    if (!bindCamera || !videoRef.current || !attendeeKey) return undefined
 
     registerVideoElement?.(attendeeKey, videoRef.current)
 
     return () => {
       unregisterVideoElement?.(attendeeKey)
     }
-  }, [attendeeKey, registerVideoElement, unregisterVideoElement])
+  }, [attendeeKey, bindCamera, registerVideoElement, unregisterVideoElement])
 
   useEffect(() => {
-    if (isCameraOn || !videoRef.current) return
+    if (!shouldShowScreen || !contentVideoRef.current || !attendeeKey) return undefined
+
+    registerContentVideoElement?.(attendeeKey, contentVideoRef.current)
+
+    return () => {
+      unregisterContentVideoElement?.(attendeeKey)
+    }
+  }, [
+    attendeeKey,
+    shouldShowScreen,
+    registerContentVideoElement,
+    unregisterContentVideoElement,
+  ])
+
+  useEffect(() => {
+    if (shouldBindCamera || !videoRef.current) return
 
     videoRef.current.srcObject = null
-  }, [isCameraOn])
+  }, [shouldBindCamera])
 
-  return (
-    <article
-      className={`relative flex h-full min-h-0 overflow-hidden rounded-xl border border-white/10 ${hasLiveVideo || isScreenSharing ? 'bg-black' : getCardColor(participant.username)}`}
-    >
-      <video
-        ref={videoRef}
-        autoPlay
-        muted={isCurrentUser}
-        playsInline
-        className={`absolute inset-0 z-10 h-full w-full object-cover ${hasLiveVideo ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
-      />
+  useEffect(() => {
+    if (shouldShowScreen || !contentVideoRef.current) return
 
-      {!hasLiveVideo && !isScreenSharing ? (
+    contentVideoRef.current.srcObject = null
+  }, [shouldShowScreen])
+
+  const articleClassName = [
+    'relative flex min-h-0 overflow-hidden border border-white/10',
+    isStage ? 'h-full w-full rounded-2xl' : isStrip ? 'h-full w-[9.5rem] shrink-0 rounded-xl' : 'h-full rounded-xl',
+    hasLiveVideo || shouldShowScreen || (isScreenSharing && !showScreenContent)
+      ? 'bg-black'
+      : getCardColor(participant.username),
+    interactive ? 'cursor-pointer transition hover:ring-2 hover:ring-emerald-400/50' : '',
+    isFocused ? 'ring-2 ring-emerald-400' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+  const showAvatarFallback =
+    !hasLiveVideo && !shouldShowScreen
+
+  const content = (
+    <>
+      {shouldShowScreen ? (
+        <video
+          ref={contentVideoRef}
+          autoPlay
+          muted={isCurrentUser}
+          playsInline
+          className={`absolute inset-0 z-10 h-full w-full bg-black object-contain ${hasLiveScreen ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+        />
+      ) : null}
+
+      {bindCamera ? (
+        <video
+          ref={videoRef}
+          autoPlay
+          muted={isCurrentUser}
+          playsInline
+          className={
+            shouldShowScreen && isStage
+              ? `absolute bottom-14 right-3 z-20 h-24 w-36 rounded-lg border border-white/20 object-cover shadow-xl sm:h-28 sm:w-44 ${hasLiveVideo ? 'opacity-100' : 'pointer-events-none opacity-0'}`
+              : `absolute inset-0 z-10 h-full w-full object-cover ${hasLiveVideo ? 'opacity-100' : 'pointer-events-none opacity-0'}`
+          }
+        />
+      ) : null}
+
+      {showAvatarFallback ? (
         <div className="absolute inset-0 flex items-center justify-center">
-          <UserAvatar
-            user={participant}
-            name={displayName}
-            className={`${avatarSize} rounded-full border-4 border-white/15 shadow-2xl`}
-            textClassName={compact ? 'text-2xl' : 'text-4xl'}
-          />
+          {isScreenSharing && !showScreenContent ? (
+            <div className="flex flex-col items-center gap-2 text-emerald-400">
+              <MonitorUp size={isStrip ? 22 : 36} />
+              <span className="px-2 text-center text-[11px] font-semibold text-white/90">
+                En escenario
+              </span>
+            </div>
+          ) : (
+            <UserAvatar
+              user={participant}
+              name={displayName}
+              className={`${avatarSize} rounded-full border-4 border-white/15 shadow-2xl`}
+              textClassName={isStrip ? 'text-sm' : compact ? 'text-2xl' : 'text-4xl'}
+            />
+          )}
         </div>
       ) : null}
 
       {isMediaLoading ? (
         <div className="absolute inset-0 z-20 grid place-items-center bg-black/50">
-          <LoaderCircle className="animate-spin text-white/70" size={28} />
+          <LoaderCircle className="animate-spin text-white/70" size={isStrip ? 18 : 28} />
         </div>
       ) : null}
 
-      <div className="absolute inset-x-0 bottom-0 z-30 p-3">
-        <div className="inline-flex max-w-[calc(100%-0.5rem)] items-center gap-2 rounded-md bg-black/80 px-2 py-1 backdrop-blur-sm">
+      <div className={`absolute inset-x-0 bottom-0 z-30 ${isStrip ? 'p-1.5' : 'p-3'}`}>
+        <div className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-black/80 px-2 py-1 backdrop-blur-sm">
           {participant.isMuted ? (
-            <MicOff size={14} className="shrink-0 text-red-400" />
+            <MicOff size={isStrip ? 11 : 14} className="shrink-0 text-red-400" />
           ) : (
-            <Mic size={14} className="shrink-0 text-emerald-400" />
+            <Mic size={isStrip ? 11 : 14} className="shrink-0 text-emerald-400" />
           )}
-          {participant.isDeafened ? (
-            <Headphones size={14} className="shrink-0 text-red-400" />
+          {isScreenSharing ? (
+            <MonitorUp size={isStrip ? 11 : 14} className="shrink-0 text-emerald-400" />
           ) : null}
-          {isCameraOn ? (
+          {isCameraOn && !isStrip ? (
             <Video size={14} className="shrink-0 text-emerald-400" />
           ) : null}
-          {isScreenSharing ? (
-            <MonitorUp size={14} className="shrink-0 text-emerald-400" />
-          ) : null}
-          <span className="truncate text-sm font-semibold text-white">
+          <span className={`truncate font-semibold text-white ${isStrip ? 'text-[11px]' : 'text-sm'}`}>
             {displayName}
             {isCurrentUser ? ' (Tú)' : ''}
+            {isStage && isScreenSharing ? ' · Pantalla' : ''}
           </span>
         </div>
       </div>
-    </article>
+    </>
+  )
+
+  if (interactive) {
+    return (
+      <button
+        type="button"
+        className={articleClassName}
+        onClick={onSelect}
+        title={isScreenSharing ? `Ver pantalla de ${displayName}` : displayName}
+      >
+        {content}
+      </button>
+    )
+  }
+
+  return <article className={articleClassName}>{content}</article>
+}
+
+function ScreenSharePicker({ screenSharers, focusedKey, currentUserId, onSelect }) {
+  if (screenSharers.length <= 1) return null
+
+  return (
+    <div className="flex shrink-0 items-center gap-2 overflow-x-auto pb-1">
+      <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-slate-400">
+        Pantallas
+      </span>
+      {screenSharers.map((participant) => {
+        const key = getParticipantKey(participant)
+        const isActive = key === focusedKey
+        const displayName = participant.username || participant.name
+        const isCurrentUser = String(participant.userId) === String(currentUserId)
+
+        return (
+          <button
+            key={key}
+            type="button"
+            onClick={() => onSelect(key)}
+            className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+              isActive
+                ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50'
+                : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <MonitorUp size={14} className={isActive ? 'text-emerald-400' : 'text-slate-400'} />
+            {displayName}
+            {isCurrentUser ? ' (Tú)' : ''}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
@@ -204,10 +340,13 @@ function VoiceFloatingControls({
   isMuted,
   isDeafened,
   isVideoEnabled,
+  isScreenSharing,
   onToggleMute,
   onToggleDeafen,
   onToggleVideo,
+  onToggleScreenShare,
   onDisconnect,
+  embedded = false,
 }) {
   const isMicActive = !isMuted && !isDeafened
   const mediaButtonBase =
@@ -218,7 +357,13 @@ function VoiceFloatingControls({
     'bg-[#ed4245] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-[#c03537]'
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-4">
+    <div
+      className={
+        embedded
+          ? 'flex flex-col items-center gap-2 px-4'
+          : 'pointer-events-none absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[100] flex flex-col items-center gap-2 px-4'
+      }
+    >
       {isMicActive ? (
         <p className="pointer-events-none rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-400 ring-1 ring-emerald-500/30">
           Micrófono activo
@@ -228,6 +373,12 @@ function VoiceFloatingControls({
       {isVideoEnabled ? (
         <p className="pointer-events-none rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-400 ring-1 ring-emerald-500/30">
           Cámara activa
+        </p>
+      ) : null}
+
+      {isScreenSharing ? (
+        <p className="pointer-events-none rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-400 ring-1 ring-emerald-500/30">
+          Compartiendo pantalla
         </p>
       ) : null}
 
@@ -254,16 +405,17 @@ function VoiceFloatingControls({
 
         <button
           type="button"
-          className="grid size-11 place-items-center rounded-lg bg-[#111111] text-slate-400"
-          title="Compartir pantalla"
-          disabled
+          className={`${mediaButtonBase} ${isScreenSharing ? mediaButtonActive : 'bg-[#111111] text-slate-200 hover:bg-[#1a1a1a]'}`}
+          onClick={() => onToggleScreenShare?.()}
+          title={isScreenSharing ? 'Dejar de compartir' : 'Compartir pantalla'}
+          aria-pressed={isScreenSharing}
         >
           <MonitorUp size={20} />
         </button>
 
         <button
           type="button"
-          className="grid size-11 place-items-center rounded-lg bg-[#111111] text-slate-300 hover:bg-[#1a1a1a]"
+          className="grid size-11 place-items-center rounded-lg bg-[#111111] text-slate-400"
           title="Actividades"
           disabled
         >
@@ -320,15 +472,22 @@ function VoiceChannelPanel({
   isMuted,
   isDeafened,
   isVideoEnabled,
+  isScreenSharing,
   error,
   onJoin,
   onToggleMute,
   onToggleDeafen,
   onToggleVideo,
+  onToggleScreenShare,
   onDisconnect,
   registerVideoElement,
   unregisterVideoElement,
+  registerContentVideoElement,
+  unregisterContentVideoElement,
 }) {
+  const [focusedScreenKey, setFocusedScreenKey] = useState(null)
+  const [isStageFullscreen, setIsStageFullscreen] = useState(false)
+  const stageFullscreenRef = useRef(null)
   const showInviteTile = isJoined && participants.length < 12
 
   const displayParticipants = useMemo(
@@ -341,26 +500,132 @@ function VoiceChannelPanel({
         return {
           ...participant,
           isVideoEnabled,
+          isScreenSharing,
           tileId: isVideoEnabled ? participant.tileId : null,
+          contentTileId: isScreenSharing ? participant.contentTileId : null,
         }
       }),
-    [participants, currentUser.id, isVideoEnabled],
+    [participants, currentUser.id, isVideoEnabled, isScreenSharing],
   )
 
-  const tiles = isJoined
+  const screenSharers = useMemo(
+    () => displayParticipants.filter((participant) => Boolean(participant.isScreenSharing)),
+    [displayParticipants],
+  )
+
+  const screenSharerKeys = useMemo(
+    () => screenSharers.map((participant) => getParticipantKey(participant)),
+    [screenSharers],
+  )
+
+  useEffect(() => {
+    if (screenSharerKeys.length === 0) {
+      setFocusedScreenKey(null)
+      return
+    }
+
+    setFocusedScreenKey((currentKey) => {
+      if (currentKey && screenSharerKeys.includes(currentKey)) {
+        return currentKey
+      }
+
+      return screenSharerKeys[0]
+    })
+  }, [screenSharerKeys])
+
+  useEffect(() => {
+    function handleFullscreenChange() {
+      const activeElement = document.fullscreenElement
+      setIsStageFullscreen(Boolean(activeElement && activeElement === stageFullscreenRef.current))
+    }
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange)
+
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (screenSharerKeys.length > 0) return
+    if (!document.fullscreenElement) return
+
+    document.exitFullscreen?.().catch(() => {})
+  }, [screenSharerKeys.length])
+
+  const focusedScreenParticipant = useMemo(
+    () =>
+      screenSharers.find(
+        (participant) => getParticipantKey(participant) === focusedScreenKey,
+      ) ?? screenSharers[0] ?? null,
+    [screenSharers, focusedScreenKey],
+  )
+
+  const hasScreenStage = Boolean(focusedScreenParticipant)
+  const resolvedFocusKey = focusedScreenParticipant
+    ? getParticipantKey(focusedScreenParticipant)
+    : null
+
+  const gridTiles = isJoined
     ? [
         ...displayParticipants.map((participant) => ({
           type: 'participant',
-          key: participant.attendeeId ?? participant.userId,
+          key: getParticipantKey(participant),
           participant,
         })),
         ...(showInviteTile ? [{ type: 'invite', key: 'invite' }] : []),
       ]
     : []
 
-  const tileCount = Math.max(tiles.length, 1)
+  const tileCount = Math.max(gridTiles.length, 1)
   const { columns, rows } = getStageLayout(tileCount)
   const compactTiles = tileCount > 4
+
+  async function toggleStageFullscreen() {
+    const stageElement = stageFullscreenRef.current
+
+    if (!stageElement) return
+
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen()
+        return
+      }
+
+      if (stageElement.requestFullscreen) {
+        await stageElement.requestFullscreen()
+      } else if (stageElement.webkitRequestFullscreen) {
+        await stageElement.webkitRequestFullscreen()
+      }
+    } catch {
+      // El navegador puede bloquear fullscreen sin gesto de usuario.
+    }
+  }
+
+  function renderParticipantTile(participant, { layout, showScreenContent, bindCamera = true, isFocused, onSelect }) {
+    return (
+      <VoiceParticipantTile
+        participant={participant}
+        currentUserId={currentUser.id}
+        compact={compactTiles}
+        layout={layout}
+        showScreenContent={showScreenContent}
+        bindCamera={bindCamera}
+        isFocused={isFocused}
+        onSelect={onSelect}
+        isVideoEnabledOverride={
+          String(participant.userId) === String(currentUser.id) ? isVideoEnabled : false
+        }
+        isScreenSharingOverride={
+          String(participant.userId) === String(currentUser.id) ? isScreenSharing : null
+        }
+        registerVideoElement={registerVideoElement}
+        unregisterVideoElement={unregisterVideoElement}
+        registerContentVideoElement={registerContentVideoElement}
+        unregisterContentVideoElement={unregisterContentVideoElement}
+      />
+    )
+  }
 
   return (
     <section className="relative flex h-full min-h-0 flex-col overflow-hidden bg-black text-white">
@@ -370,6 +635,12 @@ function VoiceChannelPanel({
         <div className="flex min-w-0 items-center gap-2">
           <Volume2 size={18} className="shrink-0 text-slate-300" />
           <h2 className="truncate text-base font-semibold">{channel.name}</h2>
+          {hasScreenStage ? (
+            <span className="hidden items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-500/30 sm:inline-flex">
+              <MonitorUp size={12} />
+              Pantalla en vivo
+            </span>
+          ) : null}
         </div>
 
         <button
@@ -401,6 +672,91 @@ function VoiceChannelPanel({
             <LoaderCircle className="mr-2 animate-spin" size={22} />
             Conectando al canal de voz…
           </div>
+        ) : hasScreenStage ? (
+          <div className="flex h-full min-h-0 flex-col gap-3 pb-32 sm:pb-28">
+            {!isStageFullscreen ? (
+              <ScreenSharePicker
+                screenSharers={screenSharers}
+                focusedKey={resolvedFocusKey}
+                currentUserId={currentUser.id}
+                onSelect={setFocusedScreenKey}
+              />
+            ) : null}
+
+            <div
+              ref={stageFullscreenRef}
+              className={`relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-black ${isStageFullscreen ? 'flex h-dvh w-screen flex-col p-3' : ''}`}
+            >
+              {isStageFullscreen && screenSharers.length > 1 ? (
+                <div className="mb-3 shrink-0">
+                  <ScreenSharePicker
+                    screenSharers={screenSharers}
+                    focusedKey={resolvedFocusKey}
+                    currentUserId={currentUser.id}
+                    onSelect={setFocusedScreenKey}
+                  />
+                </div>
+              ) : null}
+
+              <div className={`relative min-h-0 ${isStageFullscreen ? 'flex-1' : 'h-full'}`}>
+                {renderParticipantTile(focusedScreenParticipant, {
+                  layout: 'stage',
+                  showScreenContent: true,
+                  isFocused: true,
+                })}
+
+                <button
+                  type="button"
+                  onClick={toggleStageFullscreen}
+                  className="absolute bottom-3 right-3 z-40 grid size-11 place-items-center rounded-full bg-black/75 text-white shadow-lg ring-1 ring-white/15 transition hover:bg-black/90 hover:ring-white/30"
+                  title={isStageFullscreen ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
+                  aria-pressed={isStageFullscreen}
+                >
+                  {isStageFullscreen ? <Minimize2 size={20} /> : <Expand size={20} />}
+                </button>
+              </div>
+
+              {isStageFullscreen ? (
+                <div className="relative z-40 mt-3 shrink-0 pb-2">
+                  <VoiceFloatingControls
+                    isMuted={isMuted}
+                    isDeafened={isDeafened}
+                    isVideoEnabled={isVideoEnabled}
+                    isScreenSharing={isScreenSharing}
+                    onToggleMute={onToggleMute}
+                    onToggleDeafen={onToggleDeafen}
+                    onToggleVideo={onToggleVideo}
+                    onToggleScreenShare={onToggleScreenShare}
+                    onDisconnect={onDisconnect}
+                    embedded
+                  />
+                </div>
+              ) : null}
+            </div>
+
+            {!isStageFullscreen ? (
+              <div className="flex h-[7.5rem] shrink-0 gap-2 overflow-x-auto pb-1">
+                {displayParticipants.map((participant) => {
+                  const key = getParticipantKey(participant)
+                  const isFocusedShare = key === resolvedFocusKey
+
+                  return (
+                    <div key={key} className="h-full shrink-0">
+                      {renderParticipantTile(participant, {
+                        layout: 'strip',
+                        showScreenContent: Boolean(participant.isScreenSharing) && !isFocusedShare,
+                        bindCamera: !isFocusedShare,
+                        isFocused: isFocusedShare,
+                        onSelect: participant.isScreenSharing
+                          ? () => setFocusedScreenKey(key)
+                          : undefined,
+                      })}
+                    </div>
+                  )
+                })}
+              </div>
+            ) : null}
+          </div>
         ) : (
           <div
             className="grid h-full gap-3 pb-28"
@@ -409,21 +765,14 @@ function VoiceChannelPanel({
               gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
             }}
           >
-            {tiles.map((tile) =>
+            {gridTiles.map((tile) =>
               tile.type === 'participant' ? (
-                <VoiceParticipantTile
-                  key={tile.key}
-                  participant={tile.participant}
-                  currentUserId={currentUser.id}
-                  compact={compactTiles}
-                  isVideoEnabledOverride={
-                    String(tile.participant.userId) === String(currentUser.id)
-                      ? isVideoEnabled
-                      : false
-                  }
-                  registerVideoElement={registerVideoElement}
-                  unregisterVideoElement={unregisterVideoElement}
-                />
+                <div key={tile.key} className="min-h-0">
+                  {renderParticipantTile(tile.participant, {
+                    layout: 'grid',
+                    showScreenContent: true,
+                  })}
+                </div>
               ) : (
                 <VoiceInviteTile key={tile.key} compact={compactTiles} />
               ),
@@ -431,7 +780,7 @@ function VoiceChannelPanel({
           </div>
         )}
 
-        {isJoined ? (
+        {isJoined && !isStageFullscreen ? (
           <>
             <button
               type="button"
@@ -453,9 +802,10 @@ function VoiceChannelPanel({
               </button>
               <button
                 type="button"
-                className="grid size-10 place-items-center rounded-full border border-white/10 bg-black/90 text-slate-200 shadow-lg transition hover:bg-[#111111]"
-                title="Pantalla completa"
-                disabled
+                className={`grid size-10 place-items-center rounded-full border border-white/10 bg-black/90 text-slate-200 shadow-lg transition hover:bg-[#111111] ${hasScreenStage ? '' : 'opacity-40'}`}
+                title={hasScreenStage ? 'Pantalla completa' : 'Comparte o mira una pantalla para usar fullscreen'}
+                onClick={hasScreenStage ? toggleStageFullscreen : undefined}
+                disabled={!hasScreenStage}
               >
                 <Expand size={18} />
               </button>
@@ -465,9 +815,11 @@ function VoiceChannelPanel({
               isMuted={isMuted}
               isDeafened={isDeafened}
               isVideoEnabled={isVideoEnabled}
+              isScreenSharing={isScreenSharing}
               onToggleMute={onToggleMute}
               onToggleDeafen={onToggleDeafen}
               onToggleVideo={onToggleVideo}
+              onToggleScreenShare={onToggleScreenShare}
               onDisconnect={onDisconnect}
             />
           </>

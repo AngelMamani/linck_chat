@@ -14,6 +14,7 @@ export function useVoiceChannel({ serverId, channelId, currentUser }) {
   const [isMuted, setIsMuted] = useState(false);
   const [isDeafened, setIsDeafened] = useState(false);
   const [isVideoEnabled, setIsVideoEnabled] = useState(false);
+  const [isScreenSharing, setIsScreenSharing] = useState(false);
   const managerRef = useRef(null);
   const audioElementRef = useRef(null);
   const joinRequestRef = useRef(0);
@@ -23,6 +24,7 @@ export function useVoiceChannel({ serverId, channelId, currentUser }) {
     setIsMuted(false);
     setIsDeafened(false);
     setIsVideoEnabled(false);
+    setIsScreenSharing(false);
   }
 
   function handleSessionEnded() {
@@ -80,10 +82,16 @@ export function useVoiceChannel({ serverId, channelId, currentUser }) {
       voiceMeetingRepository,
       voicePresenceRepository,
       onParticipantsChange: setParticipants,
-      onLocalStateChange: ({ isMuted: nextMuted, isDeafened: nextDeafened, isVideoEnabled: nextVideoEnabled }) => {
+      onLocalStateChange: ({
+        isMuted: nextMuted,
+        isDeafened: nextDeafened,
+        isVideoEnabled: nextVideoEnabled,
+        isScreenSharing: nextScreenSharing,
+      }) => {
         setIsMuted(nextMuted);
         setIsDeafened(nextDeafened);
         setIsVideoEnabled(nextVideoEnabled);
+        setIsScreenSharing(Boolean(nextScreenSharing));
       },
       onError: (message) => setError(message),
       onSessionEnded: handleSessionEnded,
@@ -142,12 +150,25 @@ export function useVoiceChannel({ serverId, channelId, currentUser }) {
     await managerRef.current.toggleVideo();
   }
 
+  async function toggleScreenShare() {
+    if (!managerRef.current) return;
+    await managerRef.current.toggleScreenShare();
+  }
+
   const registerVideoElement = useCallback((attendeeId, videoElement) => {
     managerRef.current?.registerVideoElement(attendeeId, videoElement);
   }, []);
 
   const unregisterVideoElement = useCallback((attendeeId) => {
     managerRef.current?.unregisterVideoElement(attendeeId);
+  }, []);
+
+  const registerContentVideoElement = useCallback((attendeeId, videoElement) => {
+    managerRef.current?.registerContentVideoElement(attendeeId, videoElement);
+  }, []);
+
+  const unregisterContentVideoElement = useCallback((attendeeId) => {
+    managerRef.current?.unregisterContentVideoElement(attendeeId);
   }, []);
 
   return {
@@ -158,13 +179,17 @@ export function useVoiceChannel({ serverId, channelId, currentUser }) {
     isMuted,
     isDeafened,
     isVideoEnabled,
+    isScreenSharing,
     audioElementRef,
     join,
     leave,
     toggleMute,
     toggleDeafen,
     toggleVideo,
+    toggleScreenShare,
     registerVideoElement,
     unregisterVideoElement,
+    registerContentVideoElement,
+    unregisterContentVideoElement,
   };
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import AppHome from "./pages/app-home";
 import AuthPage from "./pages/auth";
+import DirectMessagesPage from "./pages/direct-messages";
 import JoinInvitePage from "./pages/join-invite";
 import LandingPage from "./pages/landing";
 import ProfilePage from "./pages/profile";
@@ -24,6 +25,7 @@ function getRoute(pathname = window.location.pathname) {
   if (pathname === "/register") return { screen: "register" };
   if (pathname === "/login") return { screen: "login" };
   if (pathname === "/app/profile") return { screen: "profile" };
+  if (pathname === "/app/messages") return { screen: "messages" };
   if (pathname === "/app") return { screen: "home" };
 
   return { screen: "landing" };
@@ -32,13 +34,15 @@ function getRoute(pathname = window.location.pathname) {
 function App() {
   const [currentUser, setCurrentUser] = useState(() => getStoredSessionUseCase.execute());
   const [selectedServer, setSelectedServer] = useState(null);
+  const [directMessagesOpen, setDirectMessagesOpen] = useState(false);
+  const [dmTargetUser, setDmTargetUser] = useState(null);
   const [userServers, setUserServers] = useState([]);
   const [pendingInvite, setPendingInvite] = useState(null);
   const [authNotice, setAuthNotice] = useState("");
   const [route, setRoute] = useState(() => {
     const initialRoute = getRoute();
 
-    if (["home", "profile"].includes(initialRoute.screen) && !currentUser) {
+    if (["home", "profile", "messages"].includes(initialRoute.screen) && !currentUser) {
       window.history.replaceState({}, "", "/login");
       return { screen: "login" };
     }
@@ -70,10 +74,23 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (route.screen === "messages") {
+      setDirectMessagesOpen(true);
+      return;
+    }
+
+    setDirectMessagesOpen(false);
+
+    if (route.screen !== "messages") {
+      setDmTargetUser(null);
+    }
+  }, [route.screen]);
+
+  useEffect(() => {
     const handlePopState = () => {
       const nextRoute = getRoute();
 
-      if (["home", "profile"].includes(nextRoute.screen) && !currentUser) {
+      if (["home", "profile", "messages"].includes(nextRoute.screen) && !currentUser) {
         window.history.replaceState({}, "", "/login");
         setRoute({ screen: "login" });
         return;
@@ -128,8 +145,11 @@ function App() {
     navigate("/app", { replace: true });
   }
 
-  function handleRegistered() {
-    setAuthNotice("Tu cuenta fue creada. Ahora inicia sesión para continuar.");
+  function handleRegistered(message) {
+    setAuthNotice(
+      message ||
+        "Tu cuenta fue creada. Verifica tu correo e inicia sesión para continuar.",
+    );
     navigate("/login", { replace: true });
   }
 
@@ -145,12 +165,62 @@ function App() {
   function handleBackToLanding() {
     setPendingInvite(null);
     setSelectedServer(null);
+    setDirectMessagesOpen(false);
+    setDmTargetUser(null);
     setUserServers([]);
     navigate("/");
   }
 
+  function handleOpenDirectMessages() {
+    setSelectedServer(null);
+    setDmTargetUser(null);
+    setDirectMessagesOpen(true);
+    navigate("/app/messages");
+  }
+
+  function handleMessageUser(user) {
+    setSelectedServer(null);
+    setDmTargetUser(user);
+    setDirectMessagesOpen(true);
+    navigate("/app/messages");
+  }
+
+  function handleCloseDirectMessages() {
+    setDirectMessagesOpen(false);
+    setDmTargetUser(null);
+    navigate("/app");
+  }
+
+  function handleServerSelected(server) {
+    setDirectMessagesOpen(false);
+    setDmTargetUser(null);
+    setSelectedServer(server);
+    navigate("/app");
+  }
+
+  function handleServerUpdated(server) {
+    setSelectedServer((current) =>
+      current?.id === server.id ? { ...current, ...server } : current,
+    );
+    setUserServers((currentServers) =>
+      currentServers.map((item) =>
+        item.id === server.id ? { ...item, ...server } : item,
+      ),
+    );
+  }
+
+  function handleServerLeft(serverId) {
+    setUserServers((currentServers) =>
+      currentServers.filter((item) => item.id !== serverId),
+    );
+    setSelectedServer(null);
+    navigate("/app");
+  }
+
   function handleLogout() {
     setSelectedServer(null);
+    setDirectMessagesOpen(false);
+    setDmTargetUser(null);
     setUserServers([]);
     setPendingInvite(null);
     setCurrentUser(null);
@@ -219,6 +289,21 @@ function App() {
     );
   }
 
+  if (route.screen === "messages" || directMessagesOpen) {
+    return (
+      <DirectMessagesPage
+        currentUser={currentUser}
+        servers={userServers}
+        initialTargetUser={dmTargetUser}
+        onBack={handleCloseDirectMessages}
+        onLogout={handleLogout}
+        onProfile={() => navigate("/app/profile")}
+        onServerJoined={handleServerJoined}
+        onServerSelected={handleServerSelected}
+      />
+    );
+  }
+
   if (selectedServer) {
     return (
       <ServerPage
@@ -230,7 +315,11 @@ function App() {
         onLogout={handleLogout}
         onProfile={() => navigate("/app/profile")}
         onServerJoined={handleServerJoined}
-        onServerSelected={setSelectedServer}
+        onServerSelected={handleServerSelected}
+        onServerUpdated={handleServerUpdated}
+        onServerLeft={handleServerLeft}
+        onMessageUser={handleMessageUser}
+        onOpenDirectMessages={handleOpenDirectMessages}
       />
     );
   }
@@ -243,8 +332,9 @@ function App() {
       onLogout={handleLogout}
       onProfile={() => navigate("/app/profile")}
       onServerJoined={handleServerJoined}
-      onServerSelected={setSelectedServer}
+      onServerSelected={handleServerSelected}
       onServersLoaded={handleServersLoaded}
+      onOpenDirectMessages={handleOpenDirectMessages}
     />
   );
 }

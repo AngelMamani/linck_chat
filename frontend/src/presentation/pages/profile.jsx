@@ -12,7 +12,6 @@ import {
   UserRound,
 } from 'lucide-react'
 import AppLogo from '../components/app-logo'
-import ThemeToggle from '../components/theme-toggle'
 import UserAvatar from '../components/user-avatar'
 import { updateProfileUseCase } from "../composition/container.js";
 
@@ -59,7 +58,6 @@ function ProfilePage({ currentUser, onBack, onLogout, onSaved }) {
               imageClassName="size-11"
               labelClassName="text-xl"
             />
-            <ThemeToggle />
           </div>
 
           <button

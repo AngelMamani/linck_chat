@@ -9,3 +9,4 @@ export { IChannelRepository } from "./IChannelRepository.js";
 export { IMessageRepository } from "./IMessageRepository.js";
 export { IVoiceMeetingRepository } from "./IVoiceMeetingRepository.js";
 export { IVoicePresenceRepository } from "./IVoicePresenceRepository.js";
+export { IDirectMessageRepository } from "./IDirectMessageRepository.js";

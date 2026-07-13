@@ -21,12 +21,24 @@ export class MemberRole {
     return new MemberRole("owner");
   }
 
+  static admin() {
+    return new MemberRole("admin");
+  }
+
   static member() {
     return new MemberRole("member");
   }
 
   isOwner() {
     return this.value === "owner";
+  }
+
+  isAdmin() {
+    return this.value === "admin";
+  }
+
+  canManageServer() {
+    return this.isOwner() || this.isAdmin();
   }
 
   toString() {

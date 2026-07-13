@@ -7,7 +7,6 @@ import {
   MessageCircle,
 } from 'lucide-react'
 import AppLogo from '../components/app-logo'
-import ThemeToggle from '../components/theme-toggle'
 import heroImage from "../assets/hero.png";
 
 function JoinInvitePage({ code, currentUser, onBack, onContinue, onLoadInvite }) {
@@ -60,7 +59,6 @@ function JoinInvitePage({ code, currentUser, onBack, onContinue, onLoadInvite })
 
   return (
     <main className="relative grid min-h-screen place-items-center overflow-hidden bg-slate-950 px-5 py-8 text-white">
-      <ThemeToggle className="absolute right-5 top-5 z-20" />
       <img
         src={heroImage}
         alt=""

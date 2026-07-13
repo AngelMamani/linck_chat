@@ -3,6 +3,14 @@ export class IUserRepository {
     throw new Error("IUserRepository.findByEmailWithPassword no implementado.");
   }
 
+  async findByEmail(_email) {
+    throw new Error("IUserRepository.findByEmail no implementado.");
+  }
+
+  async findByUsername(_username) {
+    throw new Error("IUserRepository.findByUsername no implementado.");
+  }
+
   async findByEmailOrUsername(_email, _username) {
     throw new Error("IUserRepository.findByEmailOrUsername no implementado.");
   }
@@ -25,5 +33,9 @@ export class IUserRepository {
 
   async upsertGuestByUsername(_username) {
     throw new Error("IUserRepository.upsertGuestByUsername no implementado.");
+  }
+
+  async updatePresence(userId, { status, lastSeen }) {
+    throw new Error("IUserRepository.updatePresence no implementado.");
   }
 }

@@ -3,11 +3,18 @@ import Invitation from "../models/Invitation.js";
 
 export class MongooseInvitationRepository extends IInvitationRepository {
   async findByCode(code) {
-    return Invitation.findOne({ code }).populate("serverId", "name description");
+    const normalized = String(code ?? "").trim().toLowerCase();
+    return Invitation.findOne({ code: normalized }).populate(
+      "serverId",
+      "name description",
+    );
   }
 
   async findActiveByCode(code) {
-    return Invitation.findOne({ code, active: true }).populate("serverId");
+    const normalized = String(code ?? "").trim().toLowerCase();
+    return Invitation.findOne({ code: normalized, active: true }).populate(
+      "serverId",
+    );
   }
 
   async findAll() {
@@ -16,8 +23,17 @@ export class MongooseInvitationRepository extends IInvitationRepository {
       .sort({ createdAt: -1 });
   }
 
+  async findByServerId(serverId) {
+    return Invitation.find({ serverId })
+      .populate("serverId", "name description")
+      .sort({ createdAt: -1 });
+  }
+
   async create(invitationData) {
-    return Invitation.create(invitationData);
+    return Invitation.create({
+      ...invitationData,
+      code: String(invitationData.code ?? "").trim().toLowerCase(),
+    });
   }
 
   async save(invitation) {
@@ -25,6 +41,15 @@ export class MongooseInvitationRepository extends IInvitationRepository {
   }
 
   async deactivateByCode(code) {
-    return Invitation.findOneAndUpdate({ code }, { active: false }, { new: true });
+    const normalized = String(code ?? "").trim().toLowerCase();
+    return Invitation.findOneAndUpdate(
+      { code: normalized },
+      { active: false },
+      { new: true },
+    );
+  }
+
+  async deleteByServerId(serverId) {
+    return Invitation.deleteMany({ serverId });
   }
 }

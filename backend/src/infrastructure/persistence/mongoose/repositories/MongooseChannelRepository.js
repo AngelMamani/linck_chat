@@ -13,4 +13,12 @@ export class MongooseChannelRepository extends IChannelRepository {
   async create(channelData) {
     return Channel.create(channelData);
   }
+
+  async deleteById(id) {
+    return Channel.findByIdAndDelete(id);
+  }
+
+  async deleteByServerId(serverId) {
+    return Channel.deleteMany({ serverId });
+  }
 }

@@ -3,6 +3,10 @@ export class IVoicePresenceRepository {
     throw new Error("IVoicePresenceRepository.createChannel no implementado.");
   }
 
+  async deleteChannel(_input) {
+    throw new Error("IVoicePresenceRepository.deleteChannel no implementado.");
+  }
+
   subscribeVoiceChannels(_serverId, _callback) {
     throw new Error("IVoicePresenceRepository.subscribeVoiceChannels no implementado.");
   }

@@ -1,12 +1,23 @@
 import { ValidationError } from "../errors/AppError.js";
 import { EntityId } from "../value-objects/EntityId.js";
+import { ServerVisibility } from "../value-objects/ServerVisibility.js";
 
 export class Server {
-  constructor({ id = null, name, description = "", ownerId }) {
+  constructor({
+    id = null,
+    name,
+    description = "",
+    ownerId,
+    visibility = ServerVisibility.public(),
+  }) {
     this.id = id ? (id instanceof EntityId ? id : EntityId.create(id)) : null;
     this.name = name?.trim();
     this.description = description?.trim() ?? "";
     this.ownerId = ownerId instanceof EntityId ? ownerId : EntityId.create(ownerId);
+    this.visibility =
+      visibility instanceof ServerVisibility
+        ? visibility
+        : ServerVisibility.create(visibility);
 
     this.validate();
   }
@@ -23,6 +34,7 @@ export class Server {
       name: this.name,
       description: this.description,
       ownerId: this.ownerId.value,
+      visibility: this.visibility.value,
     };
   }
 
@@ -36,6 +48,7 @@ export class Server {
       name: document.name,
       description: document.description,
       ownerId: document.ownerId?._id ?? document.ownerId,
+      visibility: document.visibility ?? "public",
     });
   }
 }

@@ -8,7 +8,12 @@ import { IVoiceService } from "../../domain/ports/IVoiceService.js";
 import { MongooseChimeMeetingRepository } from "../persistence/mongoose/repositories/MongooseChimeMeetingRepository.js";
 import { LambdaVoiceAdapter } from "./LambdaVoiceAdapter.js";
 
-const DEFAULT_REGION = process.env.AWS_REGION ?? "us-east-1";
+// Chime Meetings no está en todas las regiones (p. ej. us-east-2 no existe).
+// No reutilizar AWS_REGION del bucket S3.
+const DEFAULT_REGION =
+  process.env.AWS_CHIME_REGION?.trim() ||
+  process.env.CHIME_REGION?.trim() ||
+  "us-east-1";
 
 function sanitizeExternalMeetingId(value) {
   return String(value).trim().slice(0, 64);
@@ -93,11 +98,31 @@ export class ChimeVoiceService extends IVoiceService {
     };
 
     if (this.isConfigured()) {
-      return this.createVoiceSession({
-        externalMeetingId: input.externalMeetingId,
-        attendeeName: input.attendeeName,
-        attendeeExternalId: input.attendeeExternalId,
-      });
+      try {
+        return await this.createVoiceSession({
+          externalMeetingId: input.externalMeetingId,
+          attendeeName: input.attendeeName,
+          attendeeExternalId: input.attendeeExternalId,
+        });
+      } catch (error) {
+        // IAM sin chime:* → Lambda solo si está activada explícitamente.
+        if (
+          this.isLambdaFallbackEnabled() &&
+          (error?.name === "AccessDeniedException" ||
+            /not authorized to perform:\s*chime:/i.test(error?.message ?? ""))
+        ) {
+          console.warn(
+            "[voice/chime] AccessDenied en SDK local; usando Lambda de respaldo."
+          );
+          try {
+            return await this.lambdaVoiceAdapter.joinMeeting(payload);
+          } catch (lambdaError) {
+            throw new AppError(lambdaError.message, lambdaError.statusCode ?? 502);
+          }
+        }
+
+        throw error;
+      }
     }
 
     if (this.isLambdaFallbackEnabled()) {
@@ -109,7 +134,7 @@ export class ChimeVoiceService extends IVoiceService {
     }
 
     throw new AppError(
-      "Voz no configurada. Agrega AWS_ACCESS_KEY_ID y AWS_SECRET_ACCESS_KEY en backend/.env, o corrige tu Lambda de Chime.",
+      "Voz no configurada. Agrega AWS_ACCESS_KEY_ID y AWS_SECRET_ACCESS_KEY en backend/.env, o activa CHIME_USE_LAMBDA=true.",
       503
     );
   }

@@ -3,5 +3,8 @@ export { MongooseServerRepository } from "./MongooseServerRepository.js";
 export { MongooseChannelRepository } from "./MongooseChannelRepository.js";
 export { MongooseMemberRepository } from "./MongooseMemberRepository.js";
 export { MongooseMessageRepository } from "./MongooseMessageRepository.js";
+export { MongooseDirectConversationRepository } from "./MongooseDirectConversationRepository.js";
+export { MongooseDirectMessageRepository } from "./MongooseDirectMessageRepository.js";
 export { MongooseInvitationRepository } from "./MongooseInvitationRepository.js";
 export { MongooseChimeMeetingRepository } from "./MongooseChimeMeetingRepository.js";
+export { MongooseEmailVerificationRepository } from "./MongooseEmailVerificationRepository.js";

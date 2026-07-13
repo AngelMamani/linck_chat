@@ -6,3 +6,4 @@ export { UserStatus } from "./UserStatus.js";
 export { MemberRole } from "./MemberRole.js";
 export { MessageType } from "./MessageType.js";
 export { InvitationCode } from "./InvitationCode.js";
+export { ServerVisibility } from "./ServerVisibility.js";

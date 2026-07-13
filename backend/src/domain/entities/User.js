@@ -15,6 +15,7 @@ export class User {
     status = UserStatus.offline(),
     lastSeen = null,
     passwordHash = null,
+    emailVerified = true,
   }) {
     this.id = id ? (id instanceof EntityId ? id : EntityId.create(id)) : null;
     this.email = email ? (email instanceof Email ? email : Email.create(email)) : null;
@@ -24,8 +25,13 @@ export class User {
     this.status = status instanceof UserStatus ? status : UserStatus.create(status);
     this.lastSeen = lastSeen ?? null;
     this.passwordHash = passwordHash ?? null;
+    this.emailVerified = Boolean(emailVerified);
 
     this.validateName();
+  }
+
+  markEmailVerified() {
+    this.emailVerified = true;
   }
 
   validateName() {
@@ -56,6 +62,7 @@ export class User {
       status: this.status.value,
       lastSeen: this.lastSeen,
       passwordHash: this.passwordHash,
+      emailVerified: this.emailVerified,
     };
   }
 
@@ -73,6 +80,7 @@ export class User {
       status: document.status,
       lastSeen: document.lastSeen,
       passwordHash: document.passwordHash,
+      emailVerified: document.emailVerified !== false,
     });
   }
 }

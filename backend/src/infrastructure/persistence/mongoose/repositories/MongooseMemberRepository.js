@@ -15,7 +15,7 @@ export class MongooseMemberRepository extends IMemberRepository {
 
   async findActiveByUserId(userId) {
     return Member.find({ userId, active: true })
-      .populate("serverId", "name description ownerId")
+      .populate("serverId", "name description ownerId visibility")
       .populate("userId", "username status")
       .sort({ joinedAt: -1 });
   }
@@ -29,14 +29,20 @@ export class MongooseMemberRepository extends IMemberRepository {
   }
 
   async upsertActiveMembership({ userId, serverId, role = "member", nickname = null }) {
+    const existing = await Member.findOne({ userId, serverId });
+    const existingRole = existing?.role;
+    const protectedRoles = new Set(["owner", "admin"]);
+    const nextRole =
+      existingRole && protectedRoles.has(existingRole) ? existingRole : role;
+
     return Member.findOneAndUpdate(
       { userId, serverId },
       {
         userId,
         serverId,
-        role,
+        role: nextRole,
         active: true,
-        joinedAt: new Date(),
+        joinedAt: existing?.joinedAt ?? new Date(),
         ...(nickname ? { nickname } : {}),
       },
       {
@@ -46,5 +52,17 @@ export class MongooseMemberRepository extends IMemberRepository {
         setDefaultsOnInsert: true,
       }
     );
+  }
+
+  async deactivateMembership(userId, serverId) {
+    return Member.findOneAndUpdate(
+      { userId, serverId },
+      { active: false },
+      { returnDocument: "after" },
+    );
+  }
+
+  async deleteByServerId(serverId) {
+    return Member.deleteMany({ serverId });
   }
 }

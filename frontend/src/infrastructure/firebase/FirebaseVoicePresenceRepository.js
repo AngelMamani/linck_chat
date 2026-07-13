@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
@@ -56,6 +57,18 @@ export class FirebaseVoicePresenceRepository extends IVoicePresenceRepository {
     return { id: channelRef.id, name: channelName, serverId };
   }
 
+  async deleteChannel({ serverId, channelId }) {
+    ensureFirebase();
+
+    const participantsSnap = await getDocs(getParticipantsCollection(serverId, channelId));
+    await Promise.all(participantsSnap.docs.map((participant) => deleteDoc(participant.ref)));
+
+    const signalingSnap = await getDocs(getSignalingCollection(serverId, channelId));
+    await Promise.all(signalingSnap.docs.map((signal) => deleteDoc(signal.ref)));
+
+    await deleteDoc(doc(getChannelsCollection(serverId), channelId));
+  }
+
   subscribeVoiceChannels(serverId, onChange, onError) {
     ensureFirebase();
 
@@ -86,6 +99,7 @@ export class FirebaseVoicePresenceRepository extends IVoicePresenceRepository {
       isMuted: false,
       isDeafened: false,
       isVideoEnabled: false,
+      isScreenSharing: false,
       joinedAt: serverTimestamp(),
     });
   }

@@ -47,10 +47,12 @@ export class ChimeMeetingManager {
     this.isMuted = false
     this.isDeafened = false
     this.isVideoEnabled = false
+    this.isScreenSharing = false
     this.isActive = false
     this.isConnected = false
     this.observer = null
     this.videoElements = new Map()
+    this.contentVideoElements = new Map()
     this.leavingPromise = null
     this.firestoreUnsubscriber = null
     this.firestoreParticipantsByAttendeeId = new Map()
@@ -63,6 +65,20 @@ export class ChimeMeetingManager {
 
   normalizeAttendeeId(attendeeId) {
     return attendeeId == null ? null : String(attendeeId)
+  }
+
+  getBaseAttendeeId(attendeeId) {
+    const normalizedAttendeeId = this.normalizeAttendeeId(attendeeId)
+
+    if (!normalizedAttendeeId) return null
+
+    return normalizedAttendeeId.split("#")[0]
+  }
+
+  isContentAttendeeId(attendeeId) {
+    const normalizedAttendeeId = this.normalizeAttendeeId(attendeeId)
+
+    return Boolean(normalizedAttendeeId?.includes("#content"))
   }
 
   resolveVideoState(patch = {}, firestoreProfile = null) {
@@ -123,7 +139,9 @@ export class ChimeMeetingManager {
       isLocal:
         patch.isLocal ??
         String(normalizedAttendeeId) === String(this.getLocalAttendeeId()),
-      isScreenSharing: patch.isScreenSharing ?? false,
+      isScreenSharing:
+        patch.isScreenSharing ?? firestoreProfile?.isScreenSharing ?? false,
+      contentTileId: patch.contentTileId ?? null,
     }
   }
 
@@ -264,15 +282,40 @@ export class ChimeMeetingManager {
           isMuted: this.isMuted,
           isDeafened: this.isDeafened,
           isVideoEnabled: this.isVideoEnabled,
+          isScreenSharing: this.isScreenSharing,
         },
       })
       .catch(() => {})
   }
 
+  emitLocalStateChange() {
+    this.onLocalStateChange?.({
+      isMuted: this.isMuted,
+      isDeafened: this.isDeafened,
+      isVideoEnabled: this.isVideoEnabled,
+      isScreenSharing: this.isScreenSharing,
+    })
+  }
+
   handleVideoTileState(tileState) {
     const boundAttendeeId = this.normalizeAttendeeId(tileState.boundAttendeeId)
 
-    if (!boundAttendeeId || tileState.isContent || tileState.tileId == null) {
+    if (!boundAttendeeId || tileState.tileId == null) {
+      return
+    }
+
+    if (tileState.isContent) {
+      const baseAttendeeId = this.getBaseAttendeeId(boundAttendeeId)
+
+      if (!baseAttendeeId) return
+
+      this.upsertParticipant(baseAttendeeId, {
+        contentTileId: tileState.tileId,
+        isScreenSharing: true,
+        isLocal: String(baseAttendeeId) === String(this.getLocalAttendeeId()),
+      })
+
+      this.scheduleContentVideoBind(baseAttendeeId, tileState.tileId)
       return
     }
 
@@ -318,8 +361,13 @@ export class ChimeMeetingManager {
 
       remoteTiles.forEach((tile) => {
         const tileState = tile.state()
+        const tileAttendeeId = this.normalizeAttendeeId(tileState.boundAttendeeId)
+        const baseAttendeeId = this.getBaseAttendeeId(tileAttendeeId)
 
-        if (this.normalizeAttendeeId(tileState.boundAttendeeId) === normalizedAttendeeId) {
+        if (
+          tileAttendeeId === normalizedAttendeeId ||
+          baseAttendeeId === normalizedAttendeeId
+        ) {
           this.handleVideoTileState(tileState)
         }
       })
@@ -375,8 +423,28 @@ export class ChimeMeetingManager {
       },
       videoTileWasRemoved: (tileId) => {
         this.participants.forEach((participant, attendeeId) => {
+          const normalizedAttendeeId = this.normalizeAttendeeId(attendeeId)
+
+          if (participant.contentTileId === tileId) {
+            const contentVideoElement = this.contentVideoElements.get(normalizedAttendeeId)
+
+            if (contentVideoElement) {
+              contentVideoElement.srcObject = null
+            }
+
+            this.upsertParticipant(attendeeId, {
+              contentTileId: null,
+              isScreenSharing: false,
+            })
+
+            if (String(attendeeId) === String(this.getLocalAttendeeId())) {
+              this.isScreenSharing = false
+              this.emitLocalStateChange()
+              this.syncLocalParticipantToFirestore()
+            }
+          }
+
           if (participant.tileId === tileId) {
-            const normalizedAttendeeId = this.normalizeAttendeeId(attendeeId)
             const videoElement = this.videoElements.get(normalizedAttendeeId)
 
             if (videoElement) {
@@ -393,6 +461,34 @@ export class ChimeMeetingManager {
 
         this.onVideoTileRemoved?.(tileId)
       },
+      contentShareDidStart: () => {
+        this.isScreenSharing = true
+        this.emitLocalStateChange()
+        this.syncLocalParticipantToFirestore()
+      },
+      contentShareDidStop: () => {
+        const localAttendeeId = this.getLocalAttendeeId()
+
+        this.isScreenSharing = false
+
+        if (localAttendeeId) {
+          const contentVideoElement = this.contentVideoElements.get(
+            this.normalizeAttendeeId(localAttendeeId),
+          )
+
+          if (contentVideoElement) {
+            contentVideoElement.srcObject = null
+          }
+
+          this.upsertParticipant(localAttendeeId, {
+            contentTileId: null,
+            isScreenSharing: false,
+          })
+        }
+
+        this.emitLocalStateChange()
+        this.syncLocalParticipantToFirestore()
+      },
     }
   }
 
@@ -400,6 +496,10 @@ export class ChimeMeetingManager {
     const localAttendeeId = this.getLocalAttendeeId()
 
     this.audioVideo.realtimeSubscribeToAttendeeIdPresence((attendeeId, present) => {
+      if (this.isContentAttendeeId(attendeeId)) {
+        return
+      }
+
       if (present) {
         if (String(attendeeId) !== String(localAttendeeId)) {
           this.upsertParticipant(attendeeId, {
@@ -493,6 +593,7 @@ export class ChimeMeetingManager {
       isMuted: this.isMuted,
       isDeafened: this.isDeafened,
       isVideoEnabled: this.isVideoEnabled,
+      isScreenSharing: this.isScreenSharing,
     })
 
     await this.voicePresenceRepository
@@ -505,6 +606,7 @@ export class ChimeMeetingManager {
           isMuted: this.isMuted,
           isDeafened: this.isDeafened,
           isVideoEnabled: this.isVideoEnabled,
+          isScreenSharing: this.isScreenSharing,
         },
       })
       .catch(() => {})
@@ -536,6 +638,7 @@ export class ChimeMeetingManager {
 
     if (this.audioVideo) {
       try {
+        await this.stopLocalScreenShare().catch(() => {})
         await this.stopLocalCamera()
 
         await this.audioVideo.stopAudioInput().catch(() => {})
@@ -554,6 +657,7 @@ export class ChimeMeetingManager {
     this.audioVideo = null
     this.observer = null
     this.isVideoEnabled = false
+    this.isScreenSharing = false
     this.isMuted = false
     this.isDeafened = false
     this.firestoreUnsubscriber?.()
@@ -561,6 +665,7 @@ export class ChimeMeetingManager {
     this.firestoreParticipantsByAttendeeId.clear()
     this.firestoreParticipantsByUserId.clear()
     this.videoElements.clear()
+    this.contentVideoElements.clear()
     this.participants.clear()
     this.emitParticipants()
 
@@ -680,12 +785,7 @@ export class ChimeMeetingManager {
       })
     }
 
-    this.onLocalStateChange?.({
-      isMuted: this.isMuted,
-      isDeafened: this.isDeafened,
-      isVideoEnabled: this.isVideoEnabled,
-    })
-
+    this.emitLocalStateChange()
     this.syncLocalParticipantToFirestore()
   }
 
@@ -701,27 +801,20 @@ export class ChimeMeetingManager {
       if (this.audioElement) {
         this.audioElement.muted = true
       }
-    } else {
-      if (this.audioElement) {
-        this.audioElement.muted = false
-      }
+    } else if (this.audioElement) {
+      this.audioElement.muted = false
     }
 
-    const localAttendeeId = this.meetingSession?.configuration?.credentials?.attendeeId
+    const deafenAttendeeId = this.meetingSession?.configuration?.credentials?.attendeeId
 
-    if (localAttendeeId) {
-      this.upsertParticipant(localAttendeeId, {
+    if (deafenAttendeeId) {
+      this.upsertParticipant(deafenAttendeeId, {
         isMuted: this.isMuted,
         isDeafened: this.isDeafened,
       })
     }
 
-    this.onLocalStateChange?.({
-      isMuted: this.isMuted,
-      isDeafened: this.isDeafened,
-      isVideoEnabled: this.isVideoEnabled,
-    })
-
+    this.emitLocalStateChange()
     this.syncLocalParticipantToFirestore()
   }
 
@@ -737,27 +830,111 @@ export class ChimeMeetingManager {
         await this.startLocalCamera(localAttendeeId)
       }
 
-      this.onLocalStateChange?.({
-        isMuted: this.isMuted,
-        isDeafened: this.isDeafened,
-        isVideoEnabled: this.isVideoEnabled,
-      })
-
+      this.emitLocalStateChange()
       this.syncLocalParticipantToFirestore()
     } catch (videoError) {
       await this.stopLocalCamera(localAttendeeId).catch(() => {})
 
-      this.onLocalStateChange?.({
-        isMuted: this.isMuted,
-        isDeafened: this.isDeafened,
-        isVideoEnabled: false,
-      })
+      this.emitLocalStateChange()
 
       const errorMessage =
         videoError.name === 'NotReadableError' || /device in use/i.test(videoError.message ?? '')
           ? 'La cámara está en uso por otra pestaña o aplicación. Ciérrala e inténtalo de nuevo.'
           : videoError.message ||
             'No se pudo activar la cámara. Revisa los permisos del navegador.'
+
+      this.onError?.(errorMessage)
+    }
+  }
+
+  async stopLocalScreenShare(localAttendeeId = this.getLocalAttendeeId()) {
+    if (!this.audioVideo) return
+
+    const participant = localAttendeeId ? this.participants.get(localAttendeeId) : null
+    const contentTileId = participant?.contentTileId
+
+    try {
+      await this.audioVideo.stopContentShare()
+    } catch {
+      // La sesión pudo cerrar el content share antes.
+    }
+
+    if (contentTileId != null) {
+      try {
+        this.audioVideo.unbindVideoElement(contentTileId)
+      } catch {
+        // Ignorar si el tile ya no existe.
+      }
+    }
+
+    if (localAttendeeId) {
+      const normalizedAttendeeId = this.normalizeAttendeeId(localAttendeeId)
+      const contentVideoElement = this.contentVideoElements.get(normalizedAttendeeId)
+
+      if (contentVideoElement) {
+        contentVideoElement.srcObject = null
+      }
+
+      this.upsertParticipant(localAttendeeId, {
+        contentTileId: null,
+        isScreenSharing: false,
+      })
+    }
+
+    this.isScreenSharing = false
+  }
+
+  async startLocalScreenShare(localAttendeeId = this.getLocalAttendeeId()) {
+    if (!this.audioVideo) {
+      throw new Error('La sesión de voz no está activa.')
+    }
+
+    await this.audioVideo.startContentShareFromScreenCapture()
+    this.isScreenSharing = true
+
+    if (localAttendeeId) {
+      this.upsertParticipant(localAttendeeId, {
+        isScreenSharing: true,
+        isLocal: true,
+      })
+    }
+
+    window.setTimeout(() => {
+      this.syncAllVideoTiles()
+    }, 300)
+  }
+
+  async toggleScreenShare() {
+    this.ensureConnected()
+
+    const localAttendeeId = this.getLocalAttendeeId()
+
+    try {
+      if (this.isScreenSharing) {
+        await this.stopLocalScreenShare(localAttendeeId)
+      } else {
+        await this.startLocalScreenShare(localAttendeeId)
+      }
+
+      this.emitLocalStateChange()
+      this.syncLocalParticipantToFirestore()
+    } catch (screenShareError) {
+      await this.stopLocalScreenShare(localAttendeeId).catch(() => {})
+      this.emitLocalStateChange()
+
+      const errorName = screenShareError.name ?? ""
+      const errorMessageText = screenShareError.message ?? ""
+
+      if (errorName === "NotAllowedError" || /Permission denied|NotAllowedError/i.test(errorMessageText)) {
+        // El usuario canceló el picker del navegador: no es un error de app.
+        return
+      }
+
+      const errorMessage =
+        errorName === "NotReadableError" || /device in use/i.test(errorMessageText)
+          ? "La pantalla no se pudo capturar porque el dispositivo está en uso."
+          : errorMessageText ||
+            "No se pudo compartir la pantalla. Revisa los permisos del navegador."
 
       this.onError?.(errorMessage)
     }
@@ -776,6 +953,22 @@ export class ChimeMeetingManager {
 
     window.requestAnimationFrame(() => {
       this.scheduleVideoBind(normalizedAttendeeId, tileId, attempt + 1)
+    })
+  }
+
+  scheduleContentVideoBind(attendeeId, tileId, attempt = 0) {
+    const normalizedAttendeeId = this.normalizeAttendeeId(attendeeId)
+    const registeredElement = this.contentVideoElements.get(normalizedAttendeeId)
+
+    if (registeredElement) {
+      this.bindVideoElement(tileId, registeredElement)
+      return
+    }
+
+    if (attempt >= 20) return
+
+    window.requestAnimationFrame(() => {
+      this.scheduleContentVideoBind(normalizedAttendeeId, tileId, attempt + 1)
     })
   }
 
@@ -811,5 +1004,29 @@ export class ChimeMeetingManager {
     if (!normalizedAttendeeId) return
 
     this.videoElements.delete(normalizedAttendeeId)
+  }
+
+  registerContentVideoElement(attendeeId, videoElement) {
+    const normalizedAttendeeId = this.normalizeAttendeeId(attendeeId)
+
+    if (!normalizedAttendeeId || !videoElement) return
+
+    this.contentVideoElements.set(normalizedAttendeeId, videoElement)
+
+    const participant = this.participants.get(normalizedAttendeeId)
+
+    if (participant?.contentTileId != null) {
+      this.bindVideoElement(participant.contentTileId, videoElement)
+    } else if (!participant?.isLocal) {
+      this.syncVideoTilesForAttendee(normalizedAttendeeId)
+    }
+  }
+
+  unregisterContentVideoElement(attendeeId) {
+    const normalizedAttendeeId = this.normalizeAttendeeId(attendeeId)
+
+    if (!normalizedAttendeeId) return
+
+    this.contentVideoElements.delete(normalizedAttendeeId)
   }
 }

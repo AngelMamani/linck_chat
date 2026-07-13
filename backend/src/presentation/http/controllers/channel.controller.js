@@ -3,11 +3,16 @@ import {
   createChannelUseCase,
   getChannelByIdUseCase,
   getChannelsByServerUseCase,
+  deleteChannelUseCase,
 } from "../../composition/container.js";
 
 export async function createChannel(req, res) {
   try {
-    const result = await createChannelUseCase.execute(req.body);
+    const result = await createChannelUseCase.execute({
+      name: req.body.name,
+      serverId: req.body.serverId,
+      userId: req.user?._id ?? req.user?.id,
+    });
     return res.status(201).json(result);
   } catch (error) {
     return sendHttpError(res, error, "Error al crear canal.");
@@ -31,5 +36,17 @@ export async function getChannelById(req, res) {
     return res.json(channel);
   } catch (error) {
     return sendHttpError(res, error, "Error al obtener canal.");
+  }
+}
+
+export async function deleteChannel(req, res) {
+  try {
+    const result = await deleteChannelUseCase.execute({
+      channelId: req.params.id,
+      userId: req.user?._id ?? req.user?.id,
+    });
+    return res.json(result);
+  } catch (error) {
+    return sendHttpError(res, error, "Error al eliminar canal.");
   }
 }
