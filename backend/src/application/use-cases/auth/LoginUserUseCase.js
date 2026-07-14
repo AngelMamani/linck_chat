@@ -39,14 +39,9 @@ export class LoginUserUseCase {
       throw new UnauthorizedError("Credenciales incorrectas.");
     }
 
+    // Cuentas legacy sin verificar: se habilitan al iniciar sesión.
     if (userDocument.emailVerified === false) {
-      throw new UnauthorizedError(
-        "Debes verificar tu correo antes de iniciar sesión.",
-        {
-          code: "EMAIL_NOT_VERIFIED",
-          email: normalizedEmail.value,
-        },
-      );
+      userDocument.emailVerified = true;
     }
 
     const user = User.fromPersistence(userDocument);

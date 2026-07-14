@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>LinkChat Meet</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1220;
+        --tile: #1e293b;
+        --accent: #14b8a6;
+        --danger: #f23f43;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        overflow: hidden;
+      }
+      #stage {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        padding: 8px 8px 4px;
+        gap: 6px;
+      }
+      #header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+      #header h1 {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 800;
+      }
+      #header span {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      #people {
+        display: flex;
+        flex-shrink: 0;
+        gap: 10px;
+        overflow-x: auto;
+        padding: 2px 2px 6px;
+        -webkit-overflow-scrolling: touch;
+      }
+      #people .person {
+        flex: 0 0 auto;
+        width: 52px;
+        text-align: center;
+      }
+      #people .person .avatar {
+        position: relative;
+        width: 38px;
+        height: 38px;
+        margin: 0 auto 3px;
+        border-radius: 50%;
+        background: #334155;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 15px;
+        font-weight: 800;
+        color: var(--accent);
+        border: 2px solid transparent;
+      }
+      #people .person.local .avatar {
+        border-color: var(--accent);
+        background: rgba(20, 184, 166, 0.22);
+      }
+      #people .person .avatar .badge {
+        position: absolute;
+        right: -2px;
+        bottom: -2px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--danger);
+        color: #fff;
+        font-size: 9px;
+        line-height: 14px;
+        text-align: center;
+      }
+      #people .person .label {
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #people .person.local .label { color: var(--accent); }
+      #grid {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        gap: 8px;
+        width: 100%;
+        height: 100%;
+        align-content: stretch;
+        justify-content: stretch;
+      }
+      /* Layout Meet según número de participantes */
+      #grid[data-n="0"],
+      #grid[data-n="1"] {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr;
+      }
+      #grid[data-n="2"] {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr 1fr;
+      }
+      #grid[data-n="3"],
+      #grid[data-n="4"] {
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: 1fr 1fr;
+      }
+      #grid[data-n="5"],
+      #grid[data-n="6"] {
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: 1fr 1fr 1fr;
+      }
+      #grid[data-n="7"],
+      #grid[data-n="8"],
+      #grid[data-n="9"] {
+        grid-template-columns: 1fr 1fr 1fr;
+        grid-template-rows: 1fr 1fr 1fr;
+      }
+      #grid[data-n="many"] {
+        grid-template-columns: repeat(3, 1fr);
+        grid-auto-rows: minmax(0, 1fr);
+        overflow-y: auto;
+      }
+      @media (orientation: landscape) {
+        #grid[data-n="2"] {
+          grid-template-columns: 1fr 1fr;
+          grid-template-rows: 1fr;
+        }
+        #grid[data-n="5"],
+        #grid[data-n="6"] {
+          grid-template-columns: 1fr 1fr 1fr;
+          grid-template-rows: 1fr 1fr;
+        }
+      }
+      .tile {
+        position: relative;
+        background: var(--tile);
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        min-height: 0;
+        min-width: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .tile video {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        background: #0f172a;
+      }
+      .tile.mirrored video {
+        transform: scaleX(-1);
+      }
+      .tile .meta {
+        position: absolute;
+        left: 8px;
+        right: 8px;
+        bottom: 8px;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.75);
+        backdrop-filter: blur(6px);
+        font-size: 12px;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tile .avatar-fallback {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-size: 36px;
+        font-weight: 800;
+        color: var(--accent);
+        background: linear-gradient(145deg, #0f172a, #1e293b);
+      }
+      .tile .avatar-fallback small {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--muted);
+      }
+      .tile.local {
+        outline: 2px solid rgba(20, 184, 166, 0.75);
+      }
+      .tile.content {
+        outline: 2px solid rgba(56, 189, 248, 0.85);
+        background: #000;
+        border-radius: 0;
+        border: 0;
+      }
+      .tile.content video {
+        object-fit: contain;
+        transform: none !important;
+        background: #000;
+      }
+      #grid.has-content {
+        grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+        grid-template-rows: minmax(0, 1fr) minmax(64px, 0.18fr);
+        gap: 6px;
+      }
+      #grid.has-content .tile.content {
+        grid-column: 1 / -1;
+        grid-row: 1;
+        border-radius: 12px;
+      }
+      #grid.has-content .tile:not(.content) {
+        grid-row: 2;
+        min-height: 64px;
+        border-radius: 10px;
+      }
+      /* Móvil: la pantalla compartida ocupa casi todo el viewport */
+      @media (max-width: 900px) {
+        #stage.screen-stage {
+          padding: 0;
+          gap: 0;
+        }
+        #stage.screen-stage #header,
+        #stage.screen-stage #status,
+        #stage.screen-stage #people {
+          display: none !important;
+        }
+        #stage.screen-stage #grid.has-content {
+          gap: 4px;
+          padding: 0;
+          grid-template-rows: minmax(0, 1fr) minmax(56px, 0.14fr);
+        }
+        #stage.screen-stage #grid.has-content .tile.content {
+          border-radius: 0;
+          outline: none;
+        }
+        #stage.screen-stage #grid.has-content .tile.content video {
+          object-fit: contain;
+        }
+      }
+      #controls { display: none; }
+      #status {
+        flex-shrink: 0;
+        text-align: center;
+        color: var(--muted);
+        font-size: 11px;
+        padding-bottom: 2px;
+      }
+      audio { display: none; }
+    </style>
+  </head>
+  <body>
+    <audio id="chime-audio" autoplay playsinline></audio>
+    <div id="stage">
+      <div id="header">
+        <div>
+          <h1 id="title">Videoconferencia</h1>
+          <span id="subtitle">LinkChat</span>
+        </div>
+        <span id="count">0 en sala</span>
+      </div>
+      <div id="people" aria-label="Usuarios conectados"></div>
+      <div id="grid" data-n="0"></div>
+      <div id="status">Conectando…</div>
+      <div id="controls">
+        <button class="ctrl" id="btnMic" title="Micrófono">🎤</button>
+        <button class="ctrl" id="btnCam" title="Cámara">📷</button>
+        <button class="ctrl" id="btnFlip" title="Cambiar cámara">🔄</button>
+        <button class="ctrl" id="btnDeaf" title="Ensordecer">🎧</button>
+        <button class="ctrl danger" id="btnLeave" title="Salir">📵</button>
+      </div>
+    </div>
+
+    <script type="module">
+      import {
+        ConsoleLogger,
+        DefaultDeviceController,
+        DefaultMeetingSession,
+        LogLevel,
+        MeetingSessionConfiguration,
+        AllHighestVideoBandwidthPolicy,
+      } from "https://esm.sh/amazon-chime-sdk-js@3.27.1";
+
+      let audioVideo = null;
+      let audioStream = null;
+      let videoStream = null;
+      let localAttendeeId = null;
+      let isMuted = false;
+      let isDeafened = false;
+      let isVideoEnabled = false;
+      let isScreenSharing = false;
+      let facingMode = "user"; // user = frontal, environment = trasera
+      let localName = "Tú";
+      let localUserId = null;
+      let screenStream = null;
+      let screenCanvas = null;
+      let screenCtx = null;
+      let screenImg = null;
+      let screenCanvasStream = null;
+      const tiles = new Map();
+      let presenceList = [];
+
+      function tileKey(id) {
+        return String(id);
+      }
+
+      function bindTileWithRetry(tileId, videoEl, attempt = 0) {
+        if (!audioVideo || !videoEl || tileId == null) return;
+        try {
+          audioVideo.bindVideoElement(Number(tileId), videoEl);
+          videoEl.muted = true;
+          videoEl.playsInline = true;
+          const play = videoEl.play();
+          if (play?.catch) play.catch(() => {});
+        } catch (_) {
+          if (attempt < 12) {
+            setTimeout(() => bindTileWithRetry(tileId, videoEl, attempt + 1), 180);
+          }
+        }
+      }
+
+      function syncRemoteTiles() {
+        if (!audioVideo) return;
+        try {
+          const remoteTiles = audioVideo.getAllRemoteVideoTiles?.() ?? [];
+          for (const tile of remoteTiles) {
+            const state = typeof tile.state === "function" ? tile.state() : tile;
+            if (state) handleVideoTileUpdate(state);
+          }
+        } catch (_) {}
+      }
+
+      function preferAllRemoteVideos(videoSources) {
+        // Con AllHighestVideoBandwidthPolicy los remotos llegan solos;
+        // re-sincronizamos tiles por si el WebView perdió el bind.
+        syncRemoteTiles();
+        if (!Array.isArray(videoSources) || !videoSources.length) return;
+        statusEl.textContent =
+          "En videoconferencia · " + videoSources.length + " video(s) remoto(s)";
+      }
+
+      const audioEl = document.getElementById("chime-audio");
+      const stageEl = document.getElementById("stage");
+      const grid = document.getElementById("grid");
+      const peopleEl = document.getElementById("people");
+      const statusEl = document.getElementById("status");
+      const countEl = document.getElementById("count");
+      const titleEl = document.getElementById("title");
+      const subtitleEl = document.getElementById("subtitle");
+
+      function isMobileApp() {
+        const ua = navigator.userAgent || "";
+        return (
+          /Android|iPhone|iPad|iPod/i.test(ua) ||
+          (navigator.maxTouchPoints > 1 && Math.min(window.innerWidth, window.innerHeight) < 900)
+        );
+      }
+
+      function post(type, payload = {}) {
+        if (window.LinkChatBridge?.postMessage) {
+          window.LinkChatBridge.postMessage(JSON.stringify({ type, ...payload }));
+        }
+      }
+
+      function setScreenStageActive(active) {
+        stageEl?.classList.toggle("screen-stage", !!active);
+        post("screenStage", { active: !!active, fullDevice: isMobileApp() });
+      }
+
+      function initials(name) {
+        const t = String(name || "?").trim();
+        return (t[0] || "?").toUpperCase();
+      }
+
+      function displayOf(p) {
+        const username = p?.username != null ? String(p.username).trim() : "";
+        const name = p?.name != null ? String(p.name).trim() : "";
+        // Prioridad: username real de la cuenta.
+        return username || name || "Usuario";
+      }
+
+      function extractUserId(externalId) {
+        const raw = String(externalId || "").trim();
+        const pipe = raw.match(/\|u([^|]+)\|/);
+        if (pipe) return pipe[1];
+        const legacy = raw.match(/linkchat-u([^-|#]+)/i);
+        return legacy ? legacy[1] : "";
+      }
+
+      function extractUsername(externalId) {
+        const raw = String(externalId || "").trim();
+        const pipe = raw.match(/^([^|]+)\|u[^|]+\|/);
+        if (pipe) return String(pipe[1] || "").trim();
+        return "";
+      }
+
+      function friendlyName(externalId) {
+        const fromFormat = extractUsername(externalId);
+        if (fromFormat) return fromFormat;
+        const raw = String(externalId || "").trim();
+        if (!raw) return "";
+        if (raw.includes("|")) {
+          const name = raw.split("|")[0].trim();
+          return name || "";
+        }
+        if (raw.startsWith("linkchat-")) return "";
+        return raw.length > 24 ? raw.slice(0, 22) + "…" : raw;
+      }
+
+      function layoutGrid() {
+        const contentTiles = [...tiles.values()].filter((t) => t.isContent);
+        const hasContent = contentTiles.length > 0;
+        grid.classList.toggle("has-content", hasContent);
+        setScreenStageActive(hasContent);
+
+        const n = tiles.size;
+        if (!hasContent) {
+          grid.dataset.n = n === 0 ? "0" : n <= 9 ? String(n) : "many";
+        } else {
+          grid.dataset.n = "stage";
+        }
+
+        const peopleCount = Math.max(
+          [...tiles.values()].filter((t) => !t.isContent).length,
+          presenceList.length,
+        );
+        countEl.textContent =
+          peopleCount === 1 ? "1 en sala" : `${peopleCount} en sala`;
+
+        for (const c of contentTiles) {
+          grid.insertBefore(c.wrap, grid.firstChild);
+        }
+        const local = findLocalEntry();
+        if (local && !local.isContent) grid.appendChild(local.wrap);
+      }
+
+      function renderPeopleBar(list) {
+        if (!peopleEl) return;
+        peopleEl.innerHTML = "";
+        for (const p of list || []) {
+          const name = displayOf(p);
+          const el = document.createElement("div");
+          el.className = "person" + (p.isLocal ? " local" : "");
+          el.title = name;
+          const avatar = document.createElement("div");
+          avatar.className = "avatar";
+          avatar.textContent = initials(name);
+          if (p.isMuted || p.isDeafened) {
+            const badge = document.createElement("span");
+            badge.className = "badge";
+            badge.textContent = "!";
+            avatar.appendChild(badge);
+          }
+          const label = document.createElement("div");
+          label.className = "label";
+          label.textContent = p.isLocal ? "Tú" : "@" + name;
+          el.appendChild(avatar);
+          el.appendChild(label);
+          peopleEl.appendChild(el);
+        }
+      }
+
+      function findEntryByUserId(userId) {
+        if (!userId) return null;
+        const id = String(userId);
+        for (const entry of tiles.values()) {
+          if (entry.userId != null && String(entry.userId) === id) return entry;
+        }
+        return null;
+      }
+
+      function findTileKey(entry) {
+        for (const [id, e] of tiles.entries()) {
+          if (e === entry) return id;
+        }
+        return null;
+      }
+
+      function applyMirror(entry) {
+        if (!entry?.isLocal) return;
+        entry.wrap.classList.toggle("mirrored", facingMode === "user");
+      }
+
+      function updateTileMeta(entry, { name, isMuted, isDeafened } = {}) {
+        if (name) {
+          entry.name = String(name).replace(/^@/, "");
+          entry.fallback.innerHTML =
+            initials(entry.name) +
+            "<small>" +
+            escapeHtml("@" + entry.name) +
+            "</small>";
+        }
+        const bare = String(entry.name || "Usuario").replace(/^@/, "");
+        let label = entry.isLocal ? "@" + bare + " (tú)" : "@" + bare;
+        if (isMuted) label += " · mic off";
+        if (isDeafened) label += " · audio off";
+        entry.meta.textContent = label;
+      }
+
+      function ensureTile(tileId, { attendeeId, name, isLocal, userId, isContent }) {
+        const key = tileKey(tileId);
+        let entry = tiles.get(key);
+        if (entry) {
+          if (userId) entry.userId = userId;
+          if (isContent != null) {
+            entry.isContent = !!isContent;
+            entry.wrap.classList.toggle("content", !!isContent);
+          }
+          updateTileMeta(entry, { name });
+          return entry;
+        }
+
+        if (userId && !isContent) {
+          const existing = findEntryByUserId(userId);
+          if (existing && !existing.isContent) {
+            const oldKey = findTileKey(existing);
+            if (oldKey != null && String(oldKey) !== key) {
+              tiles.delete(tileKey(oldKey));
+              existing.wrap.dataset.tileId = key;
+              tiles.set(key, existing);
+            }
+            existing.attendeeId = attendeeId;
+            existing.isLocal = !!isLocal;
+            existing.userId = userId;
+            existing.wrap.classList.toggle("local", !!isLocal);
+            updateTileMeta(existing, { name });
+            if (isLocal) applyMirror(existing);
+            layoutGrid();
+            return existing;
+          }
+        }
+
+        const wrap = document.createElement("div");
+        wrap.className =
+          "tile" +
+          (isLocal ? " local" : "") +
+          (isContent ? " content" : "");
+        wrap.dataset.tileId = key;
+
+        const fallback = document.createElement("div");
+        fallback.className = "avatar-fallback";
+        fallback.innerHTML =
+          (isContent ? "🖥️" : initials(name)) +
+          "<small>" +
+          escapeHtml(
+            isContent
+              ? name || "Pantalla"
+              : "@" + String(name || "Usuario").replace(/^@/, ""),
+          ) +
+          "</small>";
+
+        const video = document.createElement("video");
+        video.autoplay = true;
+        video.muted = true;
+        video.playsInline = true;
+        video.setAttribute("playsinline", "");
+        video.setAttribute("webkit-playsinline", "");
+        video.setAttribute("autoplay", "");
+        video.setAttribute("muted", "");
+        video.style.display = "none";
+        if (isContent) video.style.objectFit = "contain";
+
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        const bareName = String(name || "Usuario").replace(/^@/, "");
+        meta.textContent = (isLocal ? "@" + bareName + " (tú)" : "@" + bareName);
+
+        wrap.appendChild(fallback);
+        wrap.appendChild(video);
+        wrap.appendChild(meta);
+        grid.appendChild(wrap);
+
+        entry = {
+          attendeeId,
+          userId: userId || null,
+          videoEl: video,
+          fallback,
+          meta,
+          name: name || "Usuario",
+          isLocal: !!isLocal,
+          isContent: !!isContent,
+          wrap,
+          chimeTileId: null,
+        };
+        tiles.set(key, entry);
+        if (isLocal && !isContent) applyMirror(entry);
+        layoutGrid();
+        return entry;
+      }
+
+      function escapeHtml(s) {
+        return String(s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      }
+
+      function removeTile(tileId) {
+        const key = tileKey(tileId);
+        const entry = tiles.get(key);
+        if (!entry) return;
+        entry.wrap.remove();
+        tiles.delete(key);
+        layoutGrid();
+      }
+
+      function showVideo(entry, hasVideo) {
+        entry.videoEl.style.display = hasVideo ? "block" : "none";
+        entry.fallback.style.display = hasVideo ? "none" : "flex";
+      }
+
+      function findLocalEntry() {
+        for (const entry of tiles.values()) {
+          if (entry.isLocal && !entry.isContent) return entry;
+        }
+        return null;
+      }
+
+      function attachContentPreview(stream) {
+        if (!stream) return;
+        const entry = ensureTile("content-local", {
+          attendeeId: "content-local",
+          name: localName + " · Pantalla",
+          isLocal: true,
+          userId: localUserId,
+          isContent: true,
+        });
+        if (entry.videoEl.srcObject !== stream) {
+          entry.videoEl.srcObject = stream;
+        }
+        entry.videoEl.muted = true;
+        entry.videoEl.style.objectFit = "contain";
+        showVideo(entry, true);
+        const play = entry.videoEl.play();
+        if (play?.catch) play.catch(() => {});
+        layoutGrid();
+      }
+
+      function clearContentTiles() {
+        for (const [id, entry] of [...tiles.entries()]) {
+          if (!entry.isContent) continue;
+          try {
+            entry.videoEl.srcObject = null;
+          } catch (_) {}
+          removeTile(id);
+        }
+        grid.classList.remove("has-content");
+        setScreenStageActive(false);
+      }
+
+      function setParticipants(list) {
+        presenceList = Array.isArray(list) ? list : [];
+        const ids = new Set(presenceList.map((p) => String(p.userId)));
+
+        for (const [id, entry] of [...tiles.entries()]) {
+          if (entry.isContent) continue;
+          if (!entry.userId) continue;
+          if (ids.has(String(entry.userId))) continue;
+          if (entry.isLocal && !String(id).startsWith("presence-")) continue;
+          // No borrar tiles con video/pantalla activa de Chime.
+          if (entry.chimeTileId != null) continue;
+          if (entry.videoEl && entry.videoEl.style.display === "block") continue;
+          removeTile(id);
+        }
+
+        for (const p of presenceList) {
+          const userId = String(p.userId || "");
+          if (!userId) continue;
+          const name = displayOf(p);
+          const isLocal = !!p.isLocal;
+          if (isLocal) localUserId = userId;
+
+          const existing = findEntryByUserId(userId);
+          const nextId = existing ? findTileKey(existing) : "presence-" + userId;
+          const entry = ensureTile(nextId, {
+            attendeeId: existing?.attendeeId || userId,
+            name,
+            isLocal,
+            userId,
+          });
+          updateTileMeta(entry, {
+            name,
+            isMuted: !!p.isMuted,
+            isDeafened: !!p.isDeafened,
+          });
+        }
+
+        renderPeopleBar(presenceList);
+        layoutGrid();
+        syncRemoteTiles();
+      }
+
+      function attachLocalPreview(stream) {
+        if (!stream) return;
+        let entry = findLocalEntry();
+        if (!entry) {
+          entry = ensureTile(
+            localUserId ? "presence-" + localUserId : "local-preview",
+            {
+              attendeeId: "local",
+              name: localName,
+              isLocal: true,
+              userId: localUserId,
+            },
+          );
+        }
+        const video = entry.videoEl;
+        if (video.srcObject !== stream) video.srcObject = stream;
+        video.muted = true;
+        applyMirror(entry);
+        showVideo(entry, true);
+        const play = video.play();
+        if (play?.catch) play.catch(() => {});
+        layoutGrid();
+      }
+
+      function clearLocalPreview() {
+        const entry = findLocalEntry();
+        if (!entry) return;
+        try {
+          entry.videoEl.srcObject = null;
+        } catch (_) {}
+        showVideo(entry, false);
+      }
+
+      async function ensureAudioStream() {
+        if (audioStream?.active) return audioStream;
+        audioStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+          video: false,
+        });
+        return audioStream;
+      }
+
+      async function ensureVideoStream(forceNew = false) {
+        if (!forceNew && videoStream?.active) return videoStream;
+        if (videoStream) {
+          videoStream.getTracks().forEach((t) => t.stop());
+          videoStream = null;
+        }
+
+        const base = {
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        };
+
+        try {
+          videoStream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { ...base, facingMode: { exact: facingMode } },
+          });
+        } catch (_) {
+          videoStream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { ...base, facingMode: { ideal: facingMode } },
+          });
+        }
+        return videoStream;
+      }
+
+      function subscribeAttendeePresence() {
+        if (!audioVideo?.realtimeSubscribeToAttendeeIdPresence) return;
+        audioVideo.realtimeSubscribeToAttendeeIdPresence(
+          (attendeeId, present, externalUserId) => {
+            if (!attendeeId || String(attendeeId).includes("#content")) return;
+
+            const isLocal =
+              !!localAttendeeId && String(attendeeId) === String(localAttendeeId);
+            const userId =
+              extractUserId(externalUserId) ||
+              (isLocal ? localUserId : "") ||
+              "";
+            const usernameFromExternal = extractUsername(externalUserId);
+
+            if (!present) {
+              const entry = userId
+                ? findEntryByUserId(userId)
+                : [...tiles.values()].find(
+                    (e) => String(e.attendeeId) === String(attendeeId),
+                  );
+              if (!entry || entry.isContent) return;
+              if (
+                userId &&
+                presenceList.some((p) => String(p.userId) === String(userId))
+              ) {
+                showVideo(entry, false);
+                return;
+              }
+              const key = findTileKey(entry);
+              if (key != null) removeTile(key);
+              return;
+            }
+
+            const fromPresence = userId
+              ? presenceList.find((p) => String(p.userId) === String(userId))
+              : null;
+            const name =
+              (fromPresence ? displayOf(fromPresence) : "") ||
+              usernameFromExternal ||
+              friendlyName(externalUserId) ||
+              (isLocal ? localName : "Participante");
+
+            const tileId = userId
+              ? "presence-" + userId
+              : "attendee-" + attendeeId;
+            ensureTile(tileId, {
+              attendeeId,
+              name,
+              isLocal,
+              userId: userId || null,
+            });
+            layoutGrid();
+          },
+        );
+      }
+
+      function handleVideoTileUpdate(tileState) {
+        if (!tileState?.boundAttendeeId || tileState.tileId == null) return;
+        const chimeId = tileKey(tileState.tileId);
+
+        // Pantalla compartida (content share) desde web o móvil.
+        if (tileState.isContent || String(tileState.boundAttendeeId).includes("#content")) {
+          const sharerName = tileState.localTile
+            ? localName
+            : extractUsername(tileState.boundExternalUserId) ||
+              friendlyName(tileState.boundExternalUserId) ||
+              "Participante";
+          const entry = ensureTile("content-" + chimeId, {
+            attendeeId: tileState.boundAttendeeId,
+            name: sharerName + " · Pantalla",
+            isLocal: !!tileState.localTile,
+            userId: tileState.localTile
+              ? localUserId
+              : extractUserId(tileState.boundExternalUserId) || null,
+            isContent: true,
+          });
+          entry.chimeTileId = Number(tileState.tileId);
+
+          if (tileState.localTile && screenStream?.active) {
+            attachContentPreview(screenStream);
+            return;
+          }
+
+          bindTileWithRetry(tileState.tileId, entry.videoEl);
+          entry.videoEl.style.objectFit = "contain";
+          showVideo(entry, true);
+          layoutGrid();
+          setScreenStageActive(true);
+          return;
+        }
+
+        if (tileState.localTile) {
+          const preview = tiles.get("local-preview");
+          let entry;
+          if (preview && chimeId !== "local-preview") {
+            tiles.delete("local-preview");
+            preview.wrap.dataset.tileId = chimeId;
+            preview.userId = localUserId || preview.userId;
+            preview.chimeTileId = Number(tileState.tileId);
+            tiles.set(chimeId, preview);
+            entry = preview;
+            layoutGrid();
+          } else {
+            entry = ensureTile(chimeId, {
+              attendeeId: tileState.boundAttendeeId,
+              name: localName,
+              isLocal: true,
+              userId: localUserId,
+            });
+            entry.chimeTileId = Number(tileState.tileId);
+          }
+          entry.name = localName;
+          entry.meta.textContent = "@" + localName + " (tú)";
+          if (isVideoEnabled && videoStream?.active) {
+            attachLocalPreview(videoStream);
+          } else if (!tileState.active) {
+            showVideo(entry, false);
+          }
+          return;
+        }
+
+        const userId = extractUserId(tileState.boundExternalUserId);
+        const fromPresence = userId
+          ? presenceList.find((p) => String(p.userId) === userId)
+          : null;
+        const displayName =
+          (fromPresence ? displayOf(fromPresence) : "") ||
+          extractUsername(tileState.boundExternalUserId) ||
+          friendlyName(tileState.boundExternalUserId) ||
+          "Participante";
+
+        const entry = ensureTile(chimeId, {
+          attendeeId: tileState.boundAttendeeId,
+          name: displayName,
+          isLocal: false,
+          userId: userId || null,
+        });
+        entry.chimeTileId = Number(tileState.tileId);
+        updateTileMeta(entry, { name: displayName });
+
+        bindTileWithRetry(tileState.tileId, entry.videoEl);
+        // En WebView a veces llega active=false/paused al inicio; igual mostramos.
+        showVideo(entry, true);
+        layoutGrid();
+      }
+
+      function installObserver() {
+        audioVideo.addObserver({
+          videoTileDidUpdate: (tileState) => {
+            handleVideoTileUpdate(tileState);
+          },
+          remoteVideoSourcesDidChange: (videoSources) => {
+            preferAllRemoteVideos(videoSources);
+          },
+          videoTileWasRemoved: (tileId) => {
+            const contentKey = "content-" + tileKey(tileId);
+            if (tiles.has(contentKey)) {
+              if (!(isScreenSharing && screenStream?.active)) {
+                removeTile(contentKey);
+              }
+              layoutGrid();
+              return;
+            }
+
+            const entry = tiles.get(tileKey(tileId));
+            if (entry?.isContent) {
+              removeTile(tileKey(tileId));
+              return;
+            }
+            if (entry?.isLocal) {
+              clearLocalPreview();
+              if (isVideoEnabled && videoStream?.active) {
+                attachLocalPreview(videoStream);
+                return;
+              }
+            }
+            if (entry) entry.chimeTileId = null;
+            if (
+              entry?.userId &&
+              presenceList.some((p) => String(p.userId) === String(entry.userId))
+            ) {
+              showVideo(entry, false);
+              return;
+            }
+            removeTile(tileKey(tileId));
+          },
+        });
+
+        audioVideo.addContentShareObserver?.({
+          contentShareDidStart: () => {
+            isScreenSharing = true;
+            statusEl.textContent = "Compartiendo pantalla";
+            post("screen", { enabled: true });
+          },
+          contentShareDidStop: () => {
+            isScreenSharing = false;
+            if (screenStream) {
+              screenStream.getTracks().forEach((t) => t.stop());
+              screenStream = null;
+            }
+            clearContentTiles();
+            statusEl.textContent = "En videoconferencia";
+            post("screen", { enabled: false });
+          },
+        });
+      }
+
+      async function joinMeeting(meeting, attendee, options = {}) {
+        try {
+          localName = options.username || options.displayName || "Tú";
+          if (options.userId) localUserId = String(options.userId);
+          localAttendeeId =
+            attendee?.AttendeeId ||
+            attendee?.attendeeId ||
+            attendee?.Attendee?.AttendeeId ||
+            null;
+          facingMode = "user";
+          presenceList = [];
+          renderPeopleBar([]);
+          titleEl.textContent = options.channelName || "Videoconferencia";
+          subtitleEl.textContent = options.serverName || "LinkChat";
+          statusEl.textContent = "Conectando audio/video…";
+
+          const stream = await ensureAudioStream();
+          const logger = new ConsoleLogger("LinkChat", LogLevel.WARN);
+          const deviceController = new DefaultDeviceController(logger);
+          const configuration = new MeetingSessionConfiguration(meeting, attendee);
+          if (configuration.urls) configuration.urls.eventIngestionURL = undefined;
+          try {
+            configuration.videoDownlinkBandwidthPolicy =
+              new AllHighestVideoBandwidthPolicy(
+                localAttendeeId ||
+                  attendee?.AttendeeId ||
+                  attendee?.attendeeId ||
+                  "linkchat",
+              );
+          } catch (_) {}
+
+          const session = new DefaultMeetingSession(
+            configuration,
+            logger,
+            deviceController,
+          );
+          audioVideo = session.audioVideo;
+          audioVideo.bindAudioElement(audioEl);
+          installObserver();
+          subscribeAttendeePresence();
+
+          // Tile local inmediato (antes de cámara / Firebase).
+          ensureTile(localUserId ? "presence-" + localUserId : "local-preview", {
+            attendeeId: localAttendeeId || "local",
+            name: localName,
+            isLocal: true,
+            userId: localUserId,
+          });
+          renderPeopleBar([
+            {
+              userId: localUserId || "local",
+              name: localName,
+              username: localName,
+              isLocal: true,
+            },
+          ]);
+          layoutGrid();
+
+          await audioVideo.startAudioInput(stream);
+          try {
+            const outputs = await audioVideo.listAudioOutputDevices();
+            if (outputs[0]?.deviceId) {
+              await audioVideo.chooseAudioOutput(outputs[0].deviceId);
+            }
+          } catch (_) {}
+
+          audioVideo.start();
+          // Suscribirse a cámara/pantalla remotas (web → móvil).
+          setTimeout(() => syncRemoteTiles(), 400);
+          setTimeout(() => syncRemoteTiles(), 1200);
+          setTimeout(() => syncRemoteTiles(), 2500);
+
+          try {
+            await setVideoEnabled(true);
+          } catch (camError) {
+            statusEl.textContent = "En sala (cámara no disponible)";
+            post("video", {
+              enabled: false,
+              warning: String(camError?.message || camError),
+            });
+          }
+
+          statusEl.textContent = "En videoconferencia";
+          post("joined");
+        } catch (error) {
+          statusEl.textContent = "Error al unirse";
+          post("error", { message: String(error?.message || error) });
+        }
+      }
+
+      async function setMuted(muted) {
+        if (!audioVideo) return;
+        isMuted = !!muted;
+        if (isMuted) audioVideo.realtimeMuteLocalAudio();
+        else audioVideo.realtimeUnmuteLocalAudio();
+        if (audioStream) {
+          audioStream.getAudioTracks().forEach((t) => (t.enabled = !isMuted));
+        }
+        post("muted", { muted: isMuted });
+      }
+
+      async function setDeafened(deafened) {
+        isDeafened = !!deafened;
+        if (audioEl) {
+          audioEl.muted = isDeafened;
+          audioEl.volume = isDeafened ? 0 : 1;
+        }
+        post("deafened", { deafened: isDeafened });
+      }
+
+      async function setVideoEnabled(enabled) {
+        if (!audioVideo) return;
+        if (enabled) {
+          const stream = await ensureVideoStream();
+          await audioVideo.startVideoInput(stream);
+          audioVideo.startLocalVideoTile();
+          isVideoEnabled = true;
+          attachLocalPreview(stream);
+        } else {
+          try {
+            audioVideo.stopLocalVideoTile();
+          } catch (_) {}
+          try {
+            await audioVideo.stopVideoInput();
+          } catch (_) {}
+          clearLocalPreview();
+          if (videoStream) {
+            videoStream.getTracks().forEach((t) => t.stop());
+            videoStream = null;
+          }
+          isVideoEnabled = false;
+          const local = findLocalEntry();
+          if (local) showVideo(local, false);
+        }
+        post("video", { enabled: isVideoEnabled, facing: facingMode });
+      }
+
+      async function switchCamera() {
+        if (!audioVideo || !isVideoEnabled) {
+          post("error", { message: "Enciende la cámara para cambiarla." });
+          return;
+        }
+        try {
+          statusEl.textContent =
+            facingMode === "user"
+              ? "Cambiando a cámara trasera…"
+              : "Cambiando a cámara frontal…";
+          facingMode = facingMode === "user" ? "environment" : "user";
+          const stream = await ensureVideoStream(true);
+          await audioVideo.startVideoInput(stream);
+          try {
+            audioVideo.stopLocalVideoTile();
+          } catch (_) {}
+          audioVideo.startLocalVideoTile();
+          attachLocalPreview(stream);
+          statusEl.textContent =
+            facingMode === "user"
+              ? "Cámara frontal"
+              : "Cámara trasera";
+          post("cameraFacing", { facing: facingMode });
+        } catch (error) {
+          facingMode = facingMode === "user" ? "environment" : "user";
+          statusEl.textContent = "No se pudo cambiar de cámara";
+          post("error", {
+            message: "No se pudo cambiar de cámara: " + String(error?.message || error),
+          });
+        }
+      }
+
+      async function acquireFullDeviceScreenStream() {
+        if (!navigator.mediaDevices?.getDisplayMedia) {
+          throw new Error("Este dispositivo no soporta compartir pantalla completa.");
+        }
+
+        // En móvil Android, MediaProjection captura TODA la pantalla del dispositivo.
+        // Pedimos displaySurface: monitor y monitorTypeSurfaces para forzar pantalla completa.
+        const attempts = [
+          {
+            video: {
+              displaySurface: "monitor",
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+              frameRate: { ideal: 15, max: 30 },
+            },
+            audio: false,
+            preferCurrentTab: false,
+            selfBrowserSurface: "exclude",
+            monitorTypeSurfaces: "include",
+            surfaceSwitching: "include",
+          },
+          {
+            video: {
+              displaySurface: "monitor",
+              frameRate: { ideal: 15, max: 30 },
+            },
+            audio: false,
+            monitorTypeSurfaces: "include",
+          },
+          {
+            video: { displaySurface: "monitor" },
+            audio: false,
+          },
+          { video: true, audio: false },
+        ];
+
+        let lastError;
+        for (const constraints of attempts) {
+          try {
+            const stream = await navigator.mediaDevices.getDisplayMedia(constraints);
+            const track = stream.getVideoTracks()[0];
+            if (track) {
+              try {
+                await track.applyConstraints?.({
+                  width: { ideal: 1920 },
+                  height: { ideal: 1080 },
+                  frameRate: { ideal: 15, max: 30 },
+                });
+              } catch (_) {}
+              // Si el sistema reporta la superficie, preferimos monitor (pantalla completa).
+              const settings = track.getSettings?.() || {};
+              if (
+                settings.displaySurface &&
+                settings.displaySurface !== "monitor" &&
+                settings.displaySurface !== "window" &&
+                isMobileApp()
+              ) {
+                // En móvil igual suele ser pantalla completa vía MediaProjection.
+              }
+            }
+            return stream;
+          } catch (error) {
+            lastError = error;
+          }
+        }
+        throw lastError || new Error("No se pudo capturar la pantalla completa.");
+      }
+
+      async function stopNativeScreenShare() {
+        try {
+          await audioVideo?.stopContentShare();
+        } catch (_) {}
+        if (screenCanvasStream) {
+          screenCanvasStream.getTracks().forEach((t) => t.stop());
+          screenCanvasStream = null;
+        }
+        screenCanvas = null;
+        screenCtx = null;
+        screenImg = null;
+        clearContentTiles();
+        isScreenSharing = false;
+        statusEl.textContent = "En videoconferencia";
+        post("screen", { enabled: false });
+      }
+
+      function pushScreenFrame(b64, w, h) {
+        if (!screenCtx || !screenImg || !b64) return;
+        const width = Number(w) || screenCanvas.width;
+        const height = Number(h) || screenCanvas.height;
+        if (screenCanvas.width !== width || screenCanvas.height !== height) {
+          screenCanvas.width = width;
+          screenCanvas.height = height;
+        }
+        // Evitar cola de onload si llegan frames más rápido de lo que pintamos.
+        screenImg.onload = null;
+        screenImg.onload = () => {
+          try {
+            screenCtx.drawImage(screenImg, 0, 0, width, height);
+          } catch (_) {}
+        };
+        screenImg.onerror = () => {};
+        screenImg.src = "data:image/jpeg;base64," + b64;
+      }
+
+      async function startNativeScreenShare() {
+        if (!audioVideo) {
+          post("error", { message: "La sesión aún no está lista." });
+          return;
+        }
+        try {
+          // Reinicia canvas limpio.
+          try {
+            await audioVideo.stopContentShare();
+          } catch (_) {}
+          if (screenCanvasStream) {
+            screenCanvasStream.getTracks().forEach((t) => t.stop());
+            screenCanvasStream = null;
+          }
+
+          screenCanvas = document.createElement("canvas");
+          screenCanvas.width = 540;
+          screenCanvas.height = 960;
+          screenCtx = screenCanvas.getContext("2d", {
+            alpha: false,
+            desynchronized: true,
+          });
+          screenImg = new Image();
+          // Fondo inicial para que el tile exista de inmediato.
+          screenCtx.fillStyle = "#0b1220";
+          screenCtx.fillRect(0, 0, screenCanvas.width, screenCanvas.height);
+          screenCanvasStream = screenCanvas.captureStream(10);
+          await audioVideo.startContentShare(screenCanvasStream);
+          isScreenSharing = true;
+          attachContentPreview(screenCanvasStream);
+          statusEl.textContent = "Compartiendo pantalla completa";
+          post("screen", { enabled: true, fullDevice: true });
+        } catch (error) {
+          await stopNativeScreenShare();
+          post("error", {
+            message:
+              "No se pudo iniciar el share nativo: " +
+              String(error?.message || error),
+          });
+        }
+      }
+
+      async function setScreenSharing(enabled) {
+        if (!audioVideo) return;
+        // En app móvil Android el share nativo lo dispara Flutter (MediaProjection).
+        if (isMobileApp() && /Android/i.test(navigator.userAgent || "")) {
+          post("screenNativeRequest", { enabled: !!enabled });
+          return;
+        }
+        if (enabled) {
+          try {
+            statusEl.textContent = isMobileApp()
+              ? "Permite capturar toda la pantalla…"
+              : "Elige la pantalla completa…";
+
+            try {
+              screenStream = await acquireFullDeviceScreenStream();
+              const track = screenStream.getVideoTracks()[0];
+              if (track) {
+                track.addEventListener("ended", () => {
+                  setScreenSharing(false);
+                });
+              }
+              await audioVideo.startContentShare(screenStream);
+            } catch (captureError) {
+              if (typeof audioVideo.startContentShareFromScreenCapture === "function") {
+                await audioVideo.startContentShareFromScreenCapture();
+              } else {
+                throw captureError;
+              }
+            }
+
+            isScreenSharing = true;
+            if (screenStream?.active) attachContentPreview(screenStream);
+            statusEl.textContent = "Compartiendo pantalla completa";
+            post("screen", { enabled: true, fullDevice: true });
+          } catch (error) {
+            if (screenStream) {
+              screenStream.getTracks().forEach((t) => t.stop());
+              screenStream = null;
+            }
+            isScreenSharing = false;
+            const msg = String(error?.message || error);
+            if (/Permission|NotAllowed|denied|cancel|AbortError/i.test(msg)) {
+              statusEl.textContent = "Compartir pantalla cancelado";
+              post("screen", { enabled: false });
+              return;
+            }
+            statusEl.textContent = "No se pudo compartir pantalla completa";
+            post("error", {
+              message:
+                "No se pudo compartir toda la pantalla. Acepta el permiso de captura del sistema. " +
+                msg,
+            });
+            post("screen", { enabled: false });
+          }
+        } else {
+          try {
+            await audioVideo.stopContentShare();
+          } catch (_) {}
+          if (screenStream) {
+            screenStream.getTracks().forEach((t) => t.stop());
+            screenStream = null;
+          }
+          await stopNativeScreenShare();
+          clearContentTiles();
+          isScreenSharing = false;
+          statusEl.textContent = "En videoconferencia";
+          post("screen", { enabled: false });
+        }
+      }
+
+      async function leaveMeeting() {
+        try {
+          if (audioVideo) {
+            try {
+              await audioVideo.stopContentShare();
+            } catch (_) {}
+            try {
+              audioVideo.stopLocalVideoTile();
+            } catch (_) {}
+            try {
+              await audioVideo.stopVideoInput();
+            } catch (_) {}
+            try {
+              await audioVideo.stopAudioInput();
+            } catch (_) {}
+            audioVideo.stop();
+            audioVideo = null;
+          }
+          if (screenStream) {
+            screenStream.getTracks().forEach((t) => t.stop());
+            screenStream = null;
+          }
+          if (screenCanvasStream) {
+            screenCanvasStream.getTracks().forEach((t) => t.stop());
+            screenCanvasStream = null;
+          }
+          screenCanvas = null;
+          screenCtx = null;
+          screenImg = null;
+          if (audioStream) {
+            audioStream.getTracks().forEach((t) => t.stop());
+            audioStream = null;
+          }
+          if (videoStream) {
+            videoStream.getTracks().forEach((t) => t.stop());
+            videoStream = null;
+          }
+          [...tiles.keys()].forEach((id) => removeTile(id));
+          grid.classList.remove("has-content");
+          if (audioEl) {
+            audioEl.muted = false;
+            audioEl.volume = 1;
+          }
+          isMuted = false;
+          isDeafened = false;
+          isVideoEnabled = false;
+          isScreenSharing = false;
+          facingMode = "user";
+          localUserId = null;
+          presenceList = [];
+          renderPeopleBar([]);
+          statusEl.textContent = "Desconectado";
+          post("left");
+        } catch (error) {
+          post("error", { message: String(error?.message || error) });
+        }
+      }
+
+      document.getElementById("btnMic").onclick = () => setMuted(!isMuted);
+      document.getElementById("btnCam").onclick = () =>
+        setVideoEnabled(!isVideoEnabled);
+      document.getElementById("btnFlip").onclick = () => switchCamera();
+      document.getElementById("btnDeaf").onclick = async () => {
+        if (!isDeafened) await setMuted(true);
+        await setDeafened(!isDeafened);
+      };
+      document.getElementById("btnLeave").onclick = () => {
+        leaveMeeting();
+        post("leaveRequested");
+      };
+
+      window.LinkChatChime = {
+        joinMeeting,
+        setMuted,
+        setDeafened,
+        setVideoEnabled,
+        switchCamera,
+        setScreenSharing,
+        startNativeScreenShare,
+        stopNativeScreenShare,
+        pushScreenFrame,
+        setParticipants,
+        leaveMeeting,
+      };
+      post("ready");
+    </script>
+  </body>
+</html>

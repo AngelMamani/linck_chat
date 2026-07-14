@@ -69,7 +69,13 @@ function VoiceParticipantTile({
   const videoRef = useRef(null)
   const contentVideoRef = useRef(null)
   const isCurrentUser = String(participant.userId) === String(currentUserId)
-  const displayName = participant.username || participant.name
+  const displayName = (() => {
+    const username = String(participant.username || "").trim()
+    if (username) return username.startsWith("@") ? username : `@${username}`
+    const name = String(participant.name || "").trim()
+    if (name) return name.startsWith("@") ? name : `@${name}`
+    return "@Participante"
+  })()
   const avatarSize =
     layout === 'strip'
       ? 'size-12'
@@ -249,7 +255,13 @@ function ScreenSharePicker({ screenSharers, focusedKey, currentUserId, onSelect 
       {screenSharers.map((participant) => {
         const key = getParticipantKey(participant)
         const isActive = key === focusedKey
-        const displayName = participant.username || participant.name
+        const displayName = (() => {
+          const username = String(participant.username || "").trim()
+          if (username) return `@${username.replace(/^@/, "")}`
+          const name = String(participant.name || "").trim()
+          if (name) return `@${name.replace(/^@/, "")}`
+          return "@Participante"
+        })()
         const isCurrentUser = String(participant.userId) === String(currentUserId)
 
         return (

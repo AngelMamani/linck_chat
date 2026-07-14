@@ -16,7 +16,6 @@ import {
   loginUserUseCase,
   registerUserUseCase,
   verifyEmailUseCase,
-  resendVerificationCodeUseCase,
   forgotPasswordUseCase,
   verifyPasswordResetCodeUseCase,
   resetPasswordUseCase,
@@ -57,37 +56,9 @@ function AuthPage({
   const isResetVerify = step === 'reset-verify'
   const isReset = step === 'reset'
 
-  function goToVerify(nextEmail, message) {
-    setEmail(nextEmail)
-    setCode('')
-    setError('')
-    setInfo(message || 'Revisa tu correo e ingresa el código de 6 dígitos.')
-    setStep('verify')
-  }
-
   async function handleLoginSubmit() {
-    try {
-      const data = await loginUserUseCase.execute({ email, password })
-      await onAuthenticated(data.user, data.token)
-    } catch (currentError) {
-      if (currentError.details?.code === 'EMAIL_NOT_VERIFIED') {
-        goToVerify(
-          currentError.details.email || email,
-          'Tu cuenta aún no está verificada. Ingresa el código enviado a tu correo.',
-        )
-        try {
-          await resendVerificationCodeUseCase.execute({
-            email: currentError.details.email || email,
-          })
-          setInfo('Te reenviamos un código de verificación a tu correo.')
-        } catch {
-          // Si el cooldown falla, igual dejamos ver la pantalla de código.
-        }
-        return
-      }
-
-      throw currentError
-    }
+    const data = await loginUserUseCase.execute({ email, password })
+    await onAuthenticated(data.user, data.token)
   }
 
   async function handleRegisterSubmit() {
@@ -99,11 +70,8 @@ function AuthPage({
       avatar,
     })
 
-    if (data.requiresVerification) {
-      goToVerify(
-        data.email || email,
-        data.message || 'Te enviamos un código para verificar tu correo.',
-      )
+    if (data.token && data.user) {
+      await onAuthenticated(data.user, data.token)
       return
     }
 
@@ -166,14 +134,9 @@ function AuthPage({
       setIsSubmitting(true)
       setError('')
 
-      if (isResetVerify) {
-        const data = await forgotPasswordUseCase.execute({ email })
-        setInfo(data.message || 'Te enviamos un nuevo código a tu correo.')
-        return
-      }
-
-      const data = await resendVerificationCodeUseCase.execute({ email })
-      setInfo(data.message)
+      // Solo aplica al restablecimiento de contraseña (el registro ya no pide código).
+      const data = await forgotPasswordUseCase.execute({ email })
+      setInfo(data.message || 'Te enviamos un nuevo código a tu correo.')
     } catch (currentError) {
       setError(currentError.message)
     } finally {
@@ -502,7 +465,7 @@ function AuthPage({
             >
               {isSubmitting ? <LoaderCircle className="animate-spin" size={20} /> : null}
               {isRegister
-                ? 'Crear cuenta y verificar'
+                ? 'Crear cuenta'
                 : isVerify
                   ? 'Verificar y entrar'
                   : isForgot
@@ -515,7 +478,7 @@ function AuthPage({
             </button>
           </form>
 
-          {(isVerify || isResetVerify) ? (
+          {isResetVerify ? (
             <p className="mt-4 text-center text-sm text-slate-600 dark:text-slate-400">
               ¿No te llegó el código?{' '}
               <button

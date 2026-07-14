@@ -93,8 +93,8 @@ export class FirebaseVoicePresenceRepository extends IVoicePresenceRepository {
 
     await setDoc(doc(getParticipantsCollection(serverId, channelId), String(user.id)), {
       userId: String(user.id),
-      username: user.username,
-      name: user.name ?? user.username,
+      username: String(user.username || user.name || `user-${user.id}`).trim(),
+      name: user.name ?? user.username ?? null,
       avatarUrl: user.avatarUrl ?? null,
       isMuted: false,
       isDeafened: false,

@@ -84,8 +84,6 @@ export class UpdateProfileUseCase {
       if (emailTaken && String(emailTaken._id) !== currentId) {
         throw new ConflictError("Ya existe un usuario registrado con ese email.");
       }
-
-      user.emailVerified = false;
     }
 
     if (avatarFile) {

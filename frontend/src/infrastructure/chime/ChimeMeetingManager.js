@@ -123,13 +123,26 @@ export class ChimeMeetingManager {
     return {
       attendeeId: normalizedAttendeeId,
       userId: firestoreProfile?.userId ?? patch.userId ?? normalizedAttendeeId,
-      username:
-        firestoreProfile?.username ?? patch.username ?? normalizedAttendeeId.slice(0, 8),
-      name:
-        firestoreProfile?.name ??
-        firestoreProfile?.username ??
-        patch.name ??
-        `Usuario ${String(normalizedAttendeeId).slice(0, 6)}`,
+      username: (() => {
+        const value = String(
+          firestoreProfile?.username ||
+            patch.username ||
+            firestoreProfile?.name ||
+            patch.name ||
+            "",
+        ).trim()
+        return value || "Participante"
+      })(),
+      name: (() => {
+        const value = String(
+          firestoreProfile?.username ||
+            patch.username ||
+            firestoreProfile?.name ||
+            patch.name ||
+            "",
+        ).trim()
+        return value || "Participante"
+      })(),
       avatarUrl: firestoreProfile?.avatarUrl ?? patch.avatarUrl ?? null,
       isMuted: patch.isMuted ?? firestoreProfile?.isMuted ?? false,
       isDeafened: patch.isDeafened ?? firestoreProfile?.isDeafened ?? false,
@@ -231,7 +244,36 @@ export class ChimeMeetingManager {
     if (participant?.username) return participant.username
     if (participant?.name) return participant.name
 
-    return attendeeId.slice(0, 8)
+    return "Participante"
+  }
+
+  /** Formato compartido web/móvil: username|u{userId}|timestamp */
+  parseExternalUserId(externalUserId) {
+    const raw = String(externalUserId || "").trim()
+    if (!raw) return { username: "", userId: "" }
+
+    const pipe = raw.match(/^([^|]+)\|u([^|]+)\|/)
+    if (pipe) {
+      return {
+        username: String(pipe[1] || "").trim(),
+        userId: String(pipe[2] || "").trim(),
+      }
+    }
+
+    const legacy = raw.match(/linkchat-u([^-|#]+)/i)
+    if (legacy) {
+      return { username: "", userId: String(legacy[1] || "").trim() }
+    }
+
+    return { username: "", userId: "" }
+  }
+
+  resolveAccountUsername(user = this.currentUser) {
+    const username = String(user?.username ?? "").trim()
+    if (username) return username
+    const name = String(user?.name ?? "").trim()
+    if (name) return name
+    return `user-${user?.id ?? "anon"}`
   }
 
   emitParticipants() {
@@ -495,15 +537,27 @@ export class ChimeMeetingManager {
   subscribeToPresence() {
     const localAttendeeId = this.getLocalAttendeeId()
 
-    this.audioVideo.realtimeSubscribeToAttendeeIdPresence((attendeeId, present) => {
+    this.audioVideo.realtimeSubscribeToAttendeeIdPresence(
+      (attendeeId, present, externalUserId) => {
       if (this.isContentAttendeeId(attendeeId)) {
         return
       }
 
       if (present) {
+        const parsed = this.parseExternalUserId(externalUserId)
+        const firestoreByUser = parsed.userId
+          ? this.firestoreParticipantsByUserId.get(String(parsed.userId))
+          : null
+        const username = String(
+          firestoreByUser?.username || parsed.username || "",
+        ).trim()
+
         if (String(attendeeId) !== String(localAttendeeId)) {
           this.upsertParticipant(attendeeId, {
             isLocal: false,
+            userId: parsed.userId || firestoreByUser?.userId || undefined,
+            username: username || undefined,
+            name: username || undefined,
           })
         }
 
@@ -541,10 +595,8 @@ export class ChimeMeetingManager {
     this.isActive = true
     this.isConnected = false
 
-    const attendeeName =
-      this.currentUser.name ?? this.currentUser.username ?? `user-${this.currentUser.id}`
-
-    const attendeeExternalId = `linkchat-u${this.currentUser.id}-s${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+    const attendeeName = this.resolveAccountUsername()
+    const attendeeExternalId = `${attendeeName}|u${this.currentUser.id}|${Date.now()}`
 
     const { meeting, attendee } = await this.voiceMeetingRepository.joinMeeting({
       externalMeetingId: this.externalMeetingId,
@@ -586,7 +638,7 @@ export class ChimeMeetingManager {
 
     this.upsertParticipant(localAttendeeId, {
       userId: String(this.currentUser.id),
-      username: this.currentUser.username,
+      username: attendeeName,
       name: attendeeName,
       avatarUrl: this.currentUser.avatarUrl ?? null,
       isLocal: true,
@@ -602,6 +654,8 @@ export class ChimeMeetingManager {
         channelId: this.channelId,
         userId: this.currentUser.id,
         data: {
+          username: attendeeName,
+          name: this.currentUser.name ?? attendeeName,
           chimeAttendeeId: localAttendeeId,
           isMuted: this.isMuted,
           isDeafened: this.isDeafened,

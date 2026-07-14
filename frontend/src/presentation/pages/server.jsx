@@ -888,7 +888,11 @@ function ServerPage({
                           textClassName="text-[10px]"
                         />
                         <span className="truncate">
-                          {participant.username || participant.name}
+                          {participant.username
+                            ? `@${String(participant.username).replace(/^@/, "")}`
+                            : participant.name
+                              ? `@${String(participant.name).replace(/^@/, "")}`
+                              : "@Participante"}
                         </span>
                         {participant.isMuted ? (
                           <MicOff size={14} className="shrink-0 text-red-400" />

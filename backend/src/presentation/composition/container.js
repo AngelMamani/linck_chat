@@ -104,9 +104,7 @@ export const registerUserUseCase = new RegisterUserUseCase({
   avatarStorage,
   passwordHasher,
   idGenerator,
-  emailVerificationRepository,
-  verificationCodeService,
-  emailService,
+  tokenService,
 });
 export const loginUserUseCase = new LoginUserUseCase(
   userRepository,

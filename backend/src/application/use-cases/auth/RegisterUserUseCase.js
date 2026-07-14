@@ -7,11 +7,7 @@ import {
   Password,
   UserStatus,
 } from "../../../domain/index.js";
-import {
-  EMAIL_VERIFICATION_PURPOSE,
-} from "../../../domain/constants/EmailVerification.js";
 import { toUserDto } from "../../dto/UserDto.js";
-import { logEmailCode } from "./emailDebug.js";
 
 export class RegisterUserUseCase {
   constructor({
@@ -19,17 +15,13 @@ export class RegisterUserUseCase {
     avatarStorage,
     passwordHasher,
     idGenerator,
-    emailVerificationRepository,
-    verificationCodeService,
-    emailService,
+    tokenService,
   }) {
     this.userRepository = userRepository;
     this.avatarStorage = avatarStorage;
     this.passwordHasher = passwordHasher;
     this.idGenerator = idGenerator;
-    this.emailVerificationRepository = emailVerificationRepository;
-    this.verificationCodeService = verificationCodeService;
-    this.emailService = emailService;
+    this.tokenService = tokenService;
   }
 
   async execute({ email, password, name, username, avatarFile }) {
@@ -50,6 +42,7 @@ export class RegisterUserUseCase {
     if (existingUser) {
       const sameEmail = existingUser.email === normalizedEmail.value;
       const sameUsername = existingUser.username === normalizedUsername.value;
+      // Solo se puede reemplazar una cuenta legacy no verificada del mismo email.
       const canReplaceUnverified =
         sameEmail && existingUser.emailVerified === false;
 
@@ -88,7 +81,9 @@ export class RegisterUserUseCase {
       userDocument.username = normalizedUsername.value;
       userDocument.passwordHash = passwordHash;
       userDocument.avatarUrl = avatarUrl;
-      userDocument.emailVerified = false;
+      userDocument.emailVerified = true;
+      userDocument.status = UserStatus.online().value;
+      userDocument.lastSeen = new Date();
       await this.userRepository.save(userDocument);
     } else {
       const userId = this.idGenerator.generate();
@@ -102,44 +97,20 @@ export class RegisterUserUseCase {
         name: normalizedName,
         username: normalizedUsername,
         avatarUrl,
-        status: UserStatus.offline(),
+        status: UserStatus.online(),
         passwordHash,
-        emailVerified: false,
+        emailVerified: true,
       });
 
       userDocument = await this.userRepository.create(user.toPersistence());
     }
 
-    const code = this.verificationCodeService.generateCode();
-    const codeHash = this.verificationCodeService.hashCode(code);
-    const expiresAt = this.verificationCodeService.getExpirationDate();
-
-    await this.emailVerificationRepository.upsertCode({
-      email: normalizedEmail.value,
-      purpose: EMAIL_VERIFICATION_PURPOSE,
-      codeHash,
-      expiresAt,
-      lastSentAt: new Date(),
-    });
-
-    await this.emailService.sendVerificationCode({
-      to: normalizedEmail.value,
-      code,
-      name: normalizedName,
-    });
-
-    logEmailCode({
-      email: normalizedEmail.value,
-      code,
-      purpose: EMAIL_VERIFICATION_PURPOSE,
-    });
-
     const user = User.fromPersistence(userDocument);
 
     return {
-      message:
-        "Te enviamos un código de verificación a tu correo. Ingrésalo para activar tu cuenta.",
-      requiresVerification: true,
+      message: "Cuenta creada. Bienvenido a LinkChat.",
+      requiresVerification: false,
+      token: this.tokenService.sign(userDocument._id),
       email: normalizedEmail.value,
       user: toUserDto(user),
     };
