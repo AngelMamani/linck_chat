@@ -22,11 +22,10 @@ import {
   SaveAuthSessionUseCase,
   ClearAuthSessionUseCase,
   GetStoredSessionUseCase,
+  ValidateStoredSessionUseCase,
   UpdateProfileUseCase,
-  StartGuestUserUseCase,
   GetServersUseCase,
   CreateServerUseCase,
-  GetServerByIdUseCase,
   GetMyServersUseCase,
   JoinServerUseCase,
   LeaveServerUseCase,
@@ -83,8 +82,12 @@ export const resetPasswordUseCase = new ResetPasswordUseCase(authRepository);
 export const saveAuthSessionUseCase = new SaveAuthSessionUseCase(tokenStorage, userStorage);
 export const clearAuthSessionUseCase = new ClearAuthSessionUseCase(tokenStorage, userStorage);
 export const getStoredSessionUseCase = new GetStoredSessionUseCase(userStorage);
+export const validateStoredSessionUseCase = new ValidateStoredSessionUseCase(
+  tokenStorage,
+  userStorage,
+  authRepository,
+);
 export const updateProfileUseCase = new UpdateProfileUseCase(userRepository);
-export const startGuestUserUseCase = new StartGuestUserUseCase(userRepository);
 export const getServersUseCase = new GetServersUseCase(serverRepository);
 export const createServerUseCase = new CreateServerUseCase(serverRepository);
 export const assertServerOwnerUseCase = new AssertServerOwnerUseCase(serverRepository);
@@ -92,7 +95,6 @@ export const updateServerVisibilityUseCase = new UpdateServerVisibilityUseCase(
   serverRepository,
 );
 export const deleteServerUseCase = new DeleteServerUseCase(serverRepository);
-export const getServerByIdUseCase = new GetServerByIdUseCase(serverRepository);
 export const getMyServersUseCase = new GetMyServersUseCase(memberRepository);
 export const joinServerUseCase = new JoinServerUseCase(memberRepository);
 export const leaveServerUseCase = new LeaveServerUseCase(memberRepository);

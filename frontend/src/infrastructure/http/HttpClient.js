@@ -1,4 +1,11 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? "";
+import { API_BASE_URL } from "../config/appConfig.js";
+
+let unauthorizedHandler = null;
+
+/** Registra callback global para 401 (limpiar sesión / ir a login). */
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = typeof handler === "function" ? handler : null;
+}
 
 export class HttpClient {
   constructor(tokenStorage) {
@@ -23,6 +30,10 @@ export class HttpClient {
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
+      if (response.status === 401) {
+        unauthorizedHandler?.();
+      }
+
       const error = new Error(
         data?.message ?? data?.error ?? "No se pudo completar la solicitud",
       );

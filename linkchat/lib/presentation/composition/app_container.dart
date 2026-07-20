@@ -37,7 +37,7 @@ class AppContainer {
       FirebaseVoicePresenceRepository();
   late final VoiceMeetingRepository voiceMeetingRepository =
       ChimeMeetingApiRepository(apiClient);
-  late final ChatSocketService chatSocket = ChatSocketService();
+  late final ChatSocketService chatSocket = ChatSocketService(tokenStorage);
   late final VoiceSessionController voiceSession = VoiceSessionController(
     presenceRepository: voicePresenceRepository,
     meetingRepository: voiceMeetingRepository,

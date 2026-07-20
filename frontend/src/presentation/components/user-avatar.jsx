@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { UserRound } from 'lucide-react'
-
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? ''
+import { API_BASE_URL } from '../../infrastructure/config/appConfig.js'
 
 function getInitials(name = '') {
   return name

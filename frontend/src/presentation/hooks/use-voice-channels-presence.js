@@ -33,8 +33,12 @@ export function useVoiceChannelsPresence(serverId, channelIds = [], enabled = tr
             [channelId]: sortParticipants(participants),
           }));
         },
-        () => {}
-      )
+        () => {
+          console.warn(
+            `[voice] Error escuchando presencia del canal ${channelId}`,
+          );
+        },
+      ),
     );
 
     return () => {

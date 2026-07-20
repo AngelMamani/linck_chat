@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { io } from "socket.io-client";
 import { listDirectConversationsUseCase } from "../composition/container.js";
-
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ?? "http://localhost:4000";
+import { appSocketHub } from "../../infrastructure/socket/appSocket.js";
 
 export function useDirectMessagesUnread(currentUser) {
   const [totalUnreadCount, setTotalUnreadCount] = useState(0);
@@ -29,29 +27,22 @@ export function useDirectMessagesUnread(currentUser) {
       if (isActive) setTotalUnreadCount(0);
     });
 
-    const socket = io(SOCKET_URL);
+    const socket = appSocketHub.acquire(currentUser);
 
-    socket.on("connect", () => {
-      socket.emit("join_user", {
-        userId: currentUser.id,
-        username: currentUser.username,
-        avatarUrl: currentUser.avatarUrl,
-      });
-    });
-
-    socket.on("dm_unread_update", () => {
+    const onUnread = () => {
       refreshUnread().catch(() => {});
-    });
+    };
 
-    socket.on("receive_dm", () => {
-      refreshUnread().catch(() => {});
-    });
+    socket.on("dm_unread_update", onUnread);
+    socket.on("receive_dm", onUnread);
 
     return () => {
       isActive = false;
-      socket.disconnect();
+      socket.off("dm_unread_update", onUnread);
+      socket.off("receive_dm", onUnread);
+      appSocketHub.release();
     };
-  }, [currentUser?.avatarUrl, currentUser?.id, currentUser?.username, refreshUnread]);
+  }, [currentUser, refreshUnread]);
 
   return totalUnreadCount;
 }

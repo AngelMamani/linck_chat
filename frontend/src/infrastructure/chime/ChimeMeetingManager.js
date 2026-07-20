@@ -327,7 +327,12 @@ export class ChimeMeetingManager {
           isScreenSharing: this.isScreenSharing,
         },
       })
-      .catch(() => {})
+      .catch((error) => {
+        console.warn(
+          "[voice] No se pudo actualizar presencia local:",
+          error?.message ?? error,
+        )
+      })
   }
 
   emitLocalStateChange() {
@@ -622,7 +627,15 @@ export class ChimeMeetingManager {
         channelId: this.channelId,
         user: this.currentUser,
       })
-      .catch(() => {})
+      .catch((error) => {
+        console.warn(
+          "[voice] No se pudo registrar presencia en Firestore:",
+          error?.message ?? error,
+        )
+        this.onError?.(
+          "Entraste a la llamada, pero la lista de conectados puede no actualizarse.",
+        )
+      })
 
     this.subscribeFirestoreRoster()
 
@@ -663,7 +676,12 @@ export class ChimeMeetingManager {
           isScreenSharing: this.isScreenSharing,
         },
       })
-      .catch(() => {})
+      .catch((error) => {
+        console.warn(
+          "[voice] No se pudo sincronizar attendee en Firestore:",
+          error?.message ?? error,
+        )
+      })
 
     this.audioVideo.start()
 

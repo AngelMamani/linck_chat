@@ -48,10 +48,21 @@ export function useVoiceChannel({ serverId, channelId, currentUser }) {
   }, []);
 
   useEffect(() => {
-    if (isJoined) return undefined;
+    if (!isJoined) {
+      resetVoiceState();
+      setError("");
+      return undefined;
+    }
 
-    resetVoiceState();
-    setError("");
+    // Si el canal cambia estando en llamada, salimos para no mezclar sesiones.
+    const activeChannelId = managerRef.current?.channelId;
+    if (activeChannelId && channelId && activeChannelId !== channelId) {
+      leave().catch(() => {});
+    }
+
+    return undefined;
+    // leave is stable enough via refs; channelId/isJoined drive the effect
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channelId, isJoined]);
 
   useEffect(() => {

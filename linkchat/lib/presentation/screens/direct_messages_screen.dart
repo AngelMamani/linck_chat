@@ -23,8 +23,12 @@ class _DirectMessagesScreenState extends State<DirectMessagesScreen> {
   void initState() {
     super.initState();
     _load();
+    _bindUnreadSocket();
+  }
+
+  Future<void> _bindUnreadSocket() async {
     final socket = AppContainer.instance.chatSocket;
-    socket.connect();
+    await socket.connect();
     socket.onDmUnread((conversationId, unread) {
       if (!mounted) return;
       setState(() {
@@ -211,7 +215,7 @@ class _DmThreadScreenState extends State<DmThreadScreen> {
 
       final socket = AppContainer.instance.chatSocket;
       final user = context.read<SessionController>().user;
-      socket.connect();
+      await socket.connect();
       if (user != null) {
         socket.joinUser(
           userId: user.id,

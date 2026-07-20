@@ -126,13 +126,13 @@ class _ServerScreenState extends State<ServerScreen> {
     }
   }
 
-  void _bindSocket(Channel? channel) {
+  Future<void> _bindSocket(Channel? channel) async {
     final session = context.read<SessionController>();
     final user = session.user;
     if (user == null) return;
 
     final socket = AppContainer.instance.chatSocket;
-    socket.connect();
+    await socket.connect();
     socket.offAll();
     socket.joinUser(
       userId: user.id,

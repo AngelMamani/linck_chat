@@ -1,27 +1,34 @@
 import "package:socket_io_client/socket_io_client.dart" as io;
 
 import "../config/app_config.dart";
+import "../http/api_client.dart";
 import "../../domain/entities/direct_message.dart";
 import "../../domain/entities/server.dart";
 
 typedef JsonMap = Map<String, dynamic>;
 
 class ChatSocketService {
+  ChatSocketService(this._tokenStorage);
+
+  final TokenStorage _tokenStorage;
   io.Socket? _socket;
 
   bool get isConnected => _socket?.connected == true;
 
-  void connect() {
+  Future<void> connect() async {
     if (_socket != null) return;
 
-    _socket = io.io(
-      AppConfig.socketUrl,
-      io.OptionBuilder()
-          .setTransports(["websocket"])
-          .enableAutoConnect()
-          .enableReconnection()
-          .build(),
-    );
+    final token = await _tokenStorage.getToken();
+    final builder = io.OptionBuilder()
+        .setTransports(["websocket"])
+        .enableAutoConnect()
+        .enableReconnection();
+
+    if (token != null && token.isNotEmpty) {
+      builder.setAuth({"token": token});
+    }
+
+    _socket = io.io(AppConfig.socketUrl, builder.build());
   }
 
   void disconnect() {

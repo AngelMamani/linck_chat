@@ -529,6 +529,7 @@ function DirectMessagesPage({
       onServerSelected={onServerSelected}
       onOpenDirectMessages={onBack}
       isDirectMessagesActive
+      enableUnreadSocket={false}
       preferSidebarOpen={!activePeer}
       directMessagesUnreadCount={totalUnreadCount}
       sidebarHeader={sidebarHeader}

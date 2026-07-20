@@ -23,7 +23,7 @@ class SessionController extends ChangeNotifier {
     try {
       user = await _container.restoreSession();
       if (user != null) {
-        _connectSocket();
+        await _connectSocket();
       }
     } catch (e) {
       error = e.toString();
@@ -34,10 +34,10 @@ class SessionController extends ChangeNotifier {
     }
   }
 
-  void _connectSocket() {
+  Future<void> _connectSocket() async {
     final current = user;
     if (current == null) return;
-    _container.chatSocket.connect();
+    await _container.chatSocket.connect();
     _container.chatSocket.joinUser(
       userId: current.id,
       username: current.username,
@@ -55,7 +55,7 @@ class SessionController extends ChangeNotifier {
       );
       await _container.saveSession(user: result.user, token: result.token);
       user = result.user;
-      _connectSocket();
+      await _connectSocket();
       notifyListeners();
     } on AppException catch (e) {
       error = e.message;
@@ -67,7 +67,7 @@ class SessionController extends ChangeNotifier {
   Future<void> completeAuth({required User nextUser, required String token}) async {
     await _container.saveSession(user: nextUser, token: token);
     user = nextUser;
-    _connectSocket();
+    await _connectSocket();
     notifyListeners();
   }
 

@@ -49,6 +49,7 @@ function AppShell({
   onOpenDirectMessages,
   isDirectMessagesActive = false,
   directMessagesUnreadCount = 0,
+  enableUnreadSocket = true,
   openJoinInvite = false,
   onJoinInviteOpened,
   preferSidebarOpen = false,
@@ -58,7 +59,9 @@ function AppShell({
   mobileTitle,
   children,
 }) {
-  const trackedUnreadCount = useDirectMessagesUnread(onOpenDirectMessages ? currentUser : null)
+  const trackedUnreadCount = useDirectMessagesUnread(
+    enableUnreadSocket && onOpenDirectMessages ? currentUser : null,
+  )
   const unreadBadgeCount = directMessagesUnreadCount || trackedUnreadCount
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [inviteStep, setInviteStep] = useState('closed')

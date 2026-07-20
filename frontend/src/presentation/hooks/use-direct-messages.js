@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { io } from "socket.io-client";
 import {
   getDirectMessagesUseCase,
   listDirectConversationsUseCase,
   openDirectConversationUseCase,
 } from "../composition/container.js";
-
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ?? "http://localhost:4000";
+import { createAuthenticatedSocket } from "../../infrastructure/socket/appSocket.js";
 
 const openConversationRequests = new Map();
 const STATUS_RANK = {
@@ -318,13 +316,12 @@ export function useDirectMessages({ currentUser, activeConversationId, activeTar
   useEffect(() => {
     if (!currentUser?.id) return undefined;
 
-    const socket = io(SOCKET_URL);
+    const socket = createAuthenticatedSocket();
     socketRef.current = socket;
 
-    socket.on("connect", () => {
+    const onConnect = () => {
       setIsSocketConnected(true);
       socket.emit("join_user", {
-        userId: currentUser.id,
         username: currentUser.username,
         avatarUrl: currentUser.avatarUrl,
       });
@@ -334,7 +331,9 @@ export function useDirectMessages({ currentUser, activeConversationId, activeTar
           conversationId: activeConversationIdRef.current,
         });
       }
-    });
+    };
+
+    socket.on("connect", onConnect);
 
     socket.on("receive_dm", (data) => {
       const incomingMessage = normalizeMessage(data);
@@ -514,6 +513,7 @@ export function useDirectMessages({ currentUser, activeConversationId, activeTar
         });
       }
 
+      socket.removeAllListeners();
       socket.disconnect();
       socketRef.current = null;
       setIsSocketConnected(false);
@@ -523,9 +523,7 @@ export function useDirectMessages({ currentUser, activeConversationId, activeTar
     applyPresenceSnapshot,
     applyPresenceUpdate,
     applyUnreadUpdate,
-    currentUser?.avatarUrl,
-    currentUser?.id,
-    currentUser?.username,
+    currentUser,
     refreshConversations,
   ]);
 

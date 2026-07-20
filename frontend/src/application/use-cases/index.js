@@ -124,6 +124,34 @@ export class GetStoredSessionUseCase {
   }
 }
 
+/** Valida token local contra GET /api/auth/me. Si falla, limpia sesión. */
+export class ValidateStoredSessionUseCase {
+  constructor(tokenStorage, userStorage, authRepository) {
+    this.tokenStorage = tokenStorage;
+    this.userStorage = userStorage;
+    this.authRepository = authRepository;
+  }
+
+  async execute() {
+    const token = this.tokenStorage.getToken();
+    if (!token) {
+      this.userStorage.clearUser();
+      return null;
+    }
+
+    try {
+      const data = await this.authRepository.getCurrentUser();
+      const user = toUserDto(data.user);
+      this.userStorage.saveUser(user);
+      return user;
+    } catch {
+      this.tokenStorage.clearToken();
+      this.userStorage.clearUser();
+      return null;
+    }
+  }
+}
+
 export class UpdateProfileUseCase {
   constructor(userRepository) {
     this.userRepository = userRepository;

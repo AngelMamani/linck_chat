@@ -211,7 +211,7 @@ function AuthPage({
   const description =
     helperText ??
     (isRegister
-      ? 'Completa tus datos. Te enviaremos un código al correo para activar la cuenta.'
+      ? 'Completa tus datos y entra directo a LinkChat.'
       : isVerify
         ? `Enviamos un código de 6 dígitos a ${email || 'tu correo'}.`
         : isForgot

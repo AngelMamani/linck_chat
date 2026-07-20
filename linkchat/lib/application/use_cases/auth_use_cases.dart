@@ -17,7 +17,7 @@ class RegisterUseCase {
   RegisterUseCase(this._authRepository);
   final AuthRepository _authRepository;
 
-  Future<({String message, String email, User? user})> execute({
+  Future<({String message, String email, User? user, String? token})> execute({
     required String name,
     required String username,
     required String email,

@@ -9,8 +9,13 @@ import {
 } from "../composition/container.js";
 import { presenceRegistry } from "../../infrastructure/realtime/PresenceRegistry.js";
 import { emitSocketError } from "./utils/SocketErrorHandler.js";
+import { createSocketAuthMiddleware } from "./socketAuth.middleware.js";
 
 const connectedUsers = new Map();
+
+function getAuthedUser(socket) {
+  return socket.data?.user ?? null;
+}
 
 function registerUserSocket(userId, socket) {
   const normalizedUserId = String(userId);
@@ -114,19 +119,29 @@ async function advanceAndNotify(io, { userId, conversationId, status }) {
 }
 
 export function configureChatSocket(io) {
+  io.use(createSocketAuthMiddleware());
+
   io.on("connection", (socket) => {
     console.log("🟢 Cliente conectado:", socket.id);
 
-    socket.on("join_user", async ({ userId, username, avatarUrl }) => {
-      if (!userId) return;
+    socket.on("join_user", async ({ username, avatarUrl } = {}) => {
+      const authed = getAuthedUser(socket);
+      if (!authed?.id) {
+        emitSocketError(socket, "Sesión de socket inválida.");
+        return;
+      }
+
+      const userId = String(authed.id);
+      const resolvedUsername = username || authed.username;
+      const resolvedAvatar = avatarUrl ?? authed.avatarUrl;
 
       const previous = connectedUsers.get(socket.id) ?? {};
 
       connectedUsers.set(socket.id, {
         ...previous,
-        userId: String(userId),
-        username,
-        avatarUrl,
+        userId,
+        username: resolvedUsername,
+        avatarUrl: resolvedAvatar,
       });
 
       const { becameOnline } = registerUserSocket(userId, socket);
@@ -156,17 +171,20 @@ export function configureChatSocket(io) {
       });
     });
 
-    socket.on("join_channel", ({ username, channelId, avatarUrl, userId }) => {
+    socket.on("join_channel", ({ username, channelId, avatarUrl } = {}) => {
+      const authed = getAuthedUser(socket);
+      if (!authed?.id || !channelId) return;
+
       socket.join(channelId);
 
       const previous = connectedUsers.get(socket.id) ?? {};
 
       connectedUsers.set(socket.id, {
         ...previous,
-        username,
+        username: username || authed.username,
         channelId,
-        avatarUrl,
-        userId: userId ? String(userId) : previous.userId ?? null,
+        avatarUrl: avatarUrl ?? authed.avatarUrl,
+        userId: String(authed.id),
       });
 
       // No registrar presencia aquí: solo join_user controla online/offline.

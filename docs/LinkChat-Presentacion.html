@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LinkChat — Sistema distribuido de chat en tiempo real</title>
+  <style>
+    :root {
+      --bg: #0c1222;
+      --panel: #141c2e;
+      --text: #e8eef8;
+      --muted: #94a3b8;
+      --accent: #14b8a6;
+      --accent2: #38bdf8;
+      --line: #243044;
+      --who: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, sans-serif;
+    }
+    #deck { height: 100%; position: relative; overflow: hidden; }
+    .slide {
+      display: none;
+      height: 100%;
+      padding: 48px 64px 72px;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+      background:
+        radial-gradient(ellipse at 10% 0%, rgba(20,184,166,.12), transparent 45%),
+        radial-gradient(ellipse at 90% 100%, rgba(56,189,248,.08), transparent 40%),
+        var(--bg);
+    }
+    .slide.active { display: flex; }
+    .slide.title-slide { text-align: center; align-items: center; }
+    h1 {
+      margin: 0;
+      font-size: clamp(2rem, 4vw, 3.2rem);
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+    h2 {
+      margin: 0;
+      font-size: clamp(1.5rem, 2.8vw, 2.2rem);
+      color: var(--accent);
+      letter-spacing: -0.01em;
+    }
+    h3 {
+      margin: 0;
+      font-size: 1.15rem;
+      color: var(--accent2);
+      font-weight: 700;
+    }
+    p, li { font-size: 1.12rem; line-height: 1.45; color: var(--text); }
+    .muted { color: var(--muted); }
+    .subtitle { font-size: 1.35rem; color: var(--muted); max-width: 820px; }
+    .who {
+      display: inline-block;
+      background: rgba(251,191,36,.12);
+      color: var(--who);
+      border: 1px solid rgba(251,191,36,.35);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: .85rem;
+      font-weight: 700;
+      letter-spacing: .02em;
+      width: fit-content;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(20,184,166,.15);
+      color: var(--accent);
+      font-size: .8rem;
+      font-weight: 700;
+      margin-right: 6px;
+    }
+    ul { margin: 0; padding-left: 1.25rem; }
+    li { margin: .35rem 0; }
+    .grid2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      width: 100%;
+      max-width: 1100px;
+    }
+    .grid3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 14px;
+      width: 100%;
+      max-width: 1100px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px 18px;
+    }
+    .card strong { color: var(--accent2); }
+    table {
+      width: 100%;
+      max-width: 1100px;
+      border-collapse: collapse;
+      font-size: 1rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-weight: 700; font-size: .9rem; }
+    .footer-bar {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 24px;
+      background: rgba(12,18,34,.92);
+      border-top: 1px solid var(--line);
+      font-size: .85rem;
+      color: var(--muted);
+      z-index: 10;
+    }
+    .footer-bar .brand { color: var(--accent); font-weight: 700; }
+    .keys { font-size: .8rem; }
+    code {
+      font-family: ui-monospace, Consolas, monospace;
+      background: rgba(255,255,255,.06);
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: .92em;
+    }
+    .flow {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: .95rem;
+      line-height: 1.6;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px 16px;
+      white-space: pre-wrap;
+      max-width: 1000px;
+    }
+    .big-num {
+      font-size: 2.4rem;
+      font-weight: 800;
+      color: var(--accent);
+      line-height: 1;
+    }
+    @media (max-width: 900px) {
+      .slide { padding: 28px 20px 80px; }
+      .grid2, .grid3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="deck">
+
+    <!-- PORTADA -->
+    <section class="slide title-slide active">
+      <div class="badge">Exposiciones / Proyectos</div>
+      <h1>LinkChat</h1>
+      <p class="subtitle">Sistema distribuido de chat en tiempo real</p>
+      <p class="muted">Web · API · App móvil Flutter</p>
+      <p class="muted">9 de julio de 2026</p>
+    </section>
+
+    <!-- ÍNDICE -->
+    <section class="slide">
+      <h2>Índice</h2>
+      <table>
+        <thead>
+          <tr><th>#</th><th>Tema</th><th>Responsable</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>1–2</td><td>Introducción, RF/RNF y arquitectura general</td><td>Sam</td></tr>
+          <tr><td>3</td><td>Frontend e interacción del usuario</td><td>Arias</td></tr>
+          <tr><td>4</td><td>Backend, API REST, MongoDB Atlas y persistencia</td><td>Ian</td></tr>
+          <tr><td>5</td><td>Seguridad, autenticación, roles y permisos</td><td>Carpio</td></tr>
+          <tr><td>6</td><td>Voz, video y compartir pantalla</td><td>Mamani</td></tr>
+          <tr><td>7</td><td>Despliegue, cloud y pruebas</td><td>German</td></tr>
+          <tr><td>8</td><td>Demostración del aplicativo</td><td>Mamani</td></tr>
+          <tr><td>9</td><td>Conclusiones</td><td>Equipo</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="slide">
+      <h2>Distribución del equipo</h2>
+      <table>
+        <thead>
+          <tr><th>Estudiante</th><th>Tema</th><th>Tipo</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Sam</td><td>Introducción, contexto, RF, RNF, arquitectura</td><td>Teórica + global</td></tr>
+          <tr><td>Arias</td><td>Frontend base, UI tipo Discord, navegación</td><td>Teórica + capturas</td></tr>
+          <tr><td>Ian</td><td>Backend, MongoDB Atlas, persistencia</td><td>Técnica</td></tr>
+          <tr><td>Carpio</td><td>Seguridad, auth, roles y permisos</td><td>Teórica-técnica</td></tr>
+          <tr><td>Mamani</td><td>Voz, video, screen share + demo</td><td>Técnica fuerte</td></tr>
+          <tr><td>German</td><td>Despliegue cloud, servicios y pruebas</td><td>Teórica-práctica</td></tr>
+        </tbody>
+      </table>
+      <p class="muted">Nota: no usamos Docker en este proyecto. El despliegue es cloud managed.</p>
+    </section>
+
+    <!-- ========== SAM ========== -->
+    <section class="slide title-slide">
+      <span class="who">Presenta: Sam</span>
+      <h1>1. Introducción y contexto</h1>
+      <p class="subtitle">Alcance del sistema LinkChat</p>
+    </section>
+
+    <section class="slide">
+      <span class="who">Sam</span>
+      <h2>¿Qué es LinkChat?</h2>
+      <div class="grid2">
+        <div class="card">
+          <h3>Problema</h3>
+          <ul>
+            <li>Comunidades necesitan chat + voz/vídeo en un solo lugar</li>
+            <li>Acceso desde web y móvil</li>
+            <li>Mensajería en tiempo real y salas de conferencia</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Solución</h3>
+          <ul>
+            <li>Servidores estilo Discord (comunidades)</li>
+            <li>Canales de texto + salas de videoconferencia</li>
+            <li>Mensajes directos (DMs)</li>
+            <li>Clientes: React (web) y Flutter (Android)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <span class="who">Sam</span>
+      <h2>Tres piezas del sistema</h2>
+      <div class="grid3">
+        <div class="card">
+          <div class="big-num">01</div>
+          <h3>Backend</h3>
+          <p>API REST + Socket.IO + Chime join</p>
+          <p class="muted">Node · Express · MongoDB</p>
+        </div>
+        <div class="card">
+          <div class="big-num">02</div>
+          <h3>Frontend</h3>
+          <p>Cliente web tipo Discord</p>
+          <p class="muted">React · Vite · Tailwind</p>
+        </div>
+        <div class="card">
+          <div class="big-num">03</div>
+          <h3>LinkChat app</h3>
+          <p>Cliente móvil Android</p>
+          <p class="muted">Flutter · WebView Chime</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <span class="who">Sam</span>
+      <h2>Contexto tecnológico (visión global)</h2>
+      <ul>
+        <li><strong>Tiempo real:</strong> Socket.IO (chat/DMs) + Amazon Chime (media)</li>
+        <li><strong>Persistencia:</strong> MongoDB Atlas (datos de dominio)</li>
+        <li><strong>Presencia de voz:</strong> Firebase Firestore (quién está en la sala)</li>
+        <li><strong>Almacenamiento:</strong> AWS S3 (avatares)</li>
+        <li><strong>Cloud:</strong> Render (API) + Vercel (web)</li>
+        <li><strong>Arquitectura:</strong> Clean Architecture en los 3 proyectos</li>
+      </ul>
+    </section>
+
+    <section class="slide title-slide">
+      <span class="who">Presenta: Sam</span>
+      <h1>2. Requisitos y arquitectura</h1>
+      <p class="subtitle">RF · RNF · arquitectura general</p>
+    </section>
+
+    <section class="slide">
+      <span class="who">Sam</span>
+      <h2>Requisitos funcionales (RF)</h2>
+      <div class="grid2">
+        <div class="card">
+          <ul>
+            <li>Registro e inicio de sesión</li>
+            <li>Crear / unirse a servidores</li>
+            <li>Canales de texto e historial</li>
+            <li>Chat en tiempo real (socket)</li>
+            <li>Mensajes directos 1:1</li>
+          </ul>
+        </div>
+        <div class="card">
+          <ul>
+            <li>Invitaciones por código</li>
+            <li>Roles (owner / miembro)</li>
+            <li>Salas de videoconferencia</li>
+            <li>Micrófono, cámara, screen share</li>
+            <li>App web y app móvil</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <span class="who">Sam</span>
+      <h2>Requisitos no funcionales (RNF)</h2>
+      <ul>
+        <li><strong>Disponibilidad:</strong> API y web en cloud (Render / Vercel)</li>
+        <li><strong>Seguridad:</strong> JWT, hash de passwords, HTTPS en prod</li>
+        <li><strong>Escalabilidad lógica:</strong> capas desacopladas (ports &amp; adapters)</li>
+        <li><strong>Tiempo real:</strong> latencia baja en chat (WebSocket) y media (WebRTC vía Chime)</li>
+        <li><strong>Mantenibilidad:</strong> Clean Architecture en backend, frontend y Flutter</li>
+        <li><strong>Portabilidad:</strong> mismo backend sirve web y móvil</li>
+      </ul>
+    </section>
+
+    <section class="slide">
+      <span class="who">Sam</span>
+      <h2>Arquitectura general del sistema</h2>
+      <div class="flow">Clientes (React / Flutter)
+   │ REST /api/*          │ Socket.IO          │ Firestore (voz)
+   ▼                      ▼                    ▼
+Backend Express ──── MongoDB Atlas
+   │
+   ├─ JWT / email / S3
+   └─ POST /api/voice/chime/join → Amazon Chime
+                                      │
+                                      ▼
+                              Media A/V en el cliente</div>
+      <p class="muted">El backend no guarda el audio/vídeo: solo entrega credenciales de reunión.</p>
+    </section>
+
+    <section class="slide">
+      <span class="who">Sam</span>
+      <h2>Clean Architecture (los 3 repos)</h2>
+      <div class="grid2">
+        <div class="card">
+          <h3>Capas</h3>
+          <ul>
+            <li><strong>Presentation</strong> — HTTP, UI, sockets</li>
+            <li><strong>Application</strong> — casos de uso</li>
+            <li><strong>Domain</strong> — entidades / ports</li>
+            <li><strong>Infrastructure</strong> — Mongo, Chime, Firebase…</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Composition root</h3>
+          <ul>
+            <li>Backend: <code>container.js</code></li>
+            <li>Frontend: <code>container.js</code></li>
+            <li>Flutter: <code>AppContainer</code></li>
+          </ul>
+          <p class="muted">DI manual: repos → use-cases → UI/controllers</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== ARIAS ========== -->
+    <section class="slide title-slide">
+      <span class="who">Presenta: Arias</span>
+      <h1>3. Frontend e interacción</h1>
+      <p class="subtitle">UI tipo Discord · navegación · experiencia de usuario</p>
+    </section>
+
+    <section class="slide">
+      <span class="who">Arias</span>
+      <h2>Herramientas del frontend</h2>
+      <div class="grid2">
+        <div class="card">
+          <ul>
+            <li><strong>React 19</strong> + React DOM</li>
+            <li><strong>Vite 8</strong> (dev / build)</li>
+            <li><strong>Tailwind CSS 4</strong></li>
+            <li><strong>Socket.IO Client</strong></li>
+            <li><strong>lucide-react</strong> (iconos)</li>
+          </ul>
+        </div>
+        <div class="card">
+          <ul>
+            <li><strong>amazon-chime-sdk-js</strong></li>
+            <li><strong>Firebase</strong> (presencia voz)</li>
+            <li><strong>ESLint</strong></li>
+            <li><strong>Vercel</strong> (deploy SPA)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <span class="who">Arias</span>
+      <h2>Flujo de navegación (routing manual)</h2>
+      <table>
+        <thead><tr><th>Ruta</th><th>Pantalla</th></tr></thead>
+        <tbody>
+          <tr><td><code>/</code></td><td>Landing</td></tr>
+          <tr><td><code>/login</code> · <code>/register</code></td><td>Autenticación</td></tr>
+          <tr><td><code>/invite/:code</code></td><td>Unirse por invitación</td></tr>
+          <tr><td><code>/app</code></td><td>Home / servidor (AppShell)</td></tr>
+          <tr><td><code>/app/messages</code></td><td>Mensajes directos</td></tr>
+          <tr><td><code>/app/profile</code></td><td>Perfil</td></tr>
+        </tbody>
+      </table>
+      <p class="muted">Sin React Router: <code>history.pushState</code> + estado en <code>App.jsx</code>.</p>
+    </section>
+
+    <section class="slide">
+      <span class="who">Arias</span>
+      <h2>UI tipo Discord — piezas clave</h2>
+      <div class="grid2">
+        <div class="card">
+          <h3>AppShell</h3>
+          <ul>
+            <li>Barra lateral de servidores</li>
+            <li>Acceso a DMs (badge unread)</li>
+            <li>Perfil e invitaciones</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>ServerPage</h3>
+          <ul>
+            <li>Lista de canales de texto</li>
+            <li>Chat en vivo (Socket)</li>
+            <li>Salas de voz + panel Chime</li>
+            <li>Miembros e invites</li>
+          </ul>
+        </div>
+      </div>
+      <p class="muted">Ideal: mostrar capturas de landing, login, shell y chat.</p>
+    </section>
+
+    <section class="slide">
+      <span class="who">Arias</span>
+      <h2>Cómo el frontend habla con el sistema</h2>
+      <ul>
+        <li><strong>REST</strong> → auth, servers, canales texto, DMs, Chime join</li>
+        <li><strong>Socket.IO</strong> → mensajes, typing, unread, presencia online</li>
+        <li><strong>Firestore</strong> → roster de salas de voz</li>
+        <li><strong>Chime SDK</strong> → micrófono, cámara, pantalla en el browser</li>
+        <li><strong>localStorage</strong> → token JWT + usuario</li>
+      </ul>
+    </section>
+
+    <!-- ========== IAN ========== -->
+    <section class="slide title-slide">
+      <span class="who">Presenta: Ian</span>
+      <h1>4. Backend y persistencia</h1>
+      <p class="subtitle">API REST · Socket.IO · MongoDB Atlas</p>
+    </section>
+
+    <section class="slide">
+      <span class="who">Ian</span>
+      <h2>Herramientas del backend</h2>
+      <div class="grid2">
+        <div class="card">
+          <ul>
+            <li><strong>Node.js 22</strong> (ESM)</li>
+            <li><strong>Express 5</strong></li>
+            <li><strong>Socket.IO 4</strong></li>
+            <li><strong>MongoDB + Mongoose 9</strong></li>
+            <li><strong>JWT + bcryptjs</strong></li>
+          </ul>
+        </div>
+        <div class="card">
+          <ul>
+            <li><strong>Nodemailer / Resend</strong></li>
+            <li><strong>AWS S3</strong> (avatares)</li>
+            <li><strong>AWS Chime SDK</strong> (+ Lambda opcional)</li>
+            <li><strong>multer · cors · dotenv</strong></li>
+            <li><strong>Render</strong> (hosting API)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <span class="who">Ian</span>
+      <h2>Mapa de la API REST</h2>
+      <table>
+        <thead><tr><th>Prefijo</th><th>Dominio</th></tr></thead>
+        <tbody>
+          <tr><td><code>/api/auth</code></td><td>Registro, login, sesión, reset password</td></tr>
+          <tr><td><code>/api/servers</code></td><td>Comunidades</td></tr>
+          <tr><td><code>/api/channels</code></td><td>Canales de texto</td></tr>
+          <tr><td><code>/api/members</code></td><td>Membresía y roles</td></tr>
+          <tr><td><code>/api/messages</code></td><td>Historial de canal</td></tr>
+          <tr><td><code>/api/dms</code></td><td>Mensajes directos</td></tr>
+          <tr><td><code>/api/invitations</code></td><td>Códigos de invite</td></tr>
+          <tr><td><code>/api/voice</code></td><td>Join meeting Chime</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="slide">
+      <span class="who">Ian</span>
+      <h2>Flujo típico de un request</h2>
+      <div class="flow">Route → [requireAuth] → Controller → UseCase
+      → Port → MongooseRepository → MongoDB Atlas
+      → JSON response</div>
+      <p>Composition root: <code>backend/src/presentation/composition/container.js</code></p>
+      <p class="muted">El dominio no conoce Express ni Mongoose.</p>
+    </section>
+
+    <section class="slide">
+      <span class="who">Ian</span>
+      <h2>MongoDB Atlas — qué se persiste</h2>
+      <div class="grid2">
+        <div class="card">
+          <ul>
+            <li>Users</li>
+            <li>Servers / Channels / Members</li>
+            <li>Messages (texto de canal)</li>
+            <li>DirectConversations / DirectMessages</li>
+          </ul>
+        </div>
+        <div class="card">
+          <ul>
+            <li>Invitations</li>
+            <li>ChimeMeeting (cache)</li>
+            <li>EmailVerification / reset codes</li>
+          </ul>
+          <p class="muted">La presencia de la videollamada NO va a Mongo: vive en Firestore.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <span class="who">Ian</span>
+      <h2>Socket.IO — tiempo real de texto</h2>
+      <div class="grid2">
+        <div class="card">
+          <h3>Canal</h3>
+          <p><code>join_channel</code> · <code>send_message</code></p>
+          <p>→ <code>receive_message</code> · typing</p>
+        </div>
+        <div class="card">
+          <h3>DMs</h3>
+          <p><code>join_dm</code> · <code>send_dm</code></p>
+          <p>→ unread · delivered/seen · typing</p>
+        </div>
+      </div>
+      <p class="muted">Rooms: <code>user:id</code>, <code>channelId</code>, <code>dm:conversationId</code></p>
+    </section>
+
+    <!-- ========== CARPIO ========== -->
+    <section class="slide title-slide">
+      <span class="who">Presenta: Carpio</span>
+      <h1>5. Seguridad y permisos</h1>
+      <p class="subtitle">Autenticación · JWT · roles</p>
+    </section>
+
+    <section class="slide">
+      <span class="who">Carpio</span>
+      <h2>Autenticación</h2>
+      <ul>
+        <li>Registro / login → el API responde con <strong>token JWT</strong> + usuario</li>
+        <li>Password con <strong>bcrypt</strong> (nunca en texto plano)</li>
+        <li>Cliente guarda token:
+          <ul>
+            <li>Web: <code>localStorage</code></li>
+            <li>Móvil: <code>flutter_secure_storage</code></li>
+          </ul>
+        </li>
+        <li>Cada request protegido: <code>Authorization: Bearer &lt;token&gt;</code></li>
+        <li>Middleware <code>requireAuth</code> → <code>ValidateSessionUseCase</code></li>
+      </ul>
+    </section>
+
+    <section class="slide">
+      <span class="who">Carpio</span>
+      <h2>Recuperación de acceso</h2>
+      <ul>
+        <li>Forgot password → código por email (SMTP o <strong>Resend</strong>)</li>
+        <li>Verificación de código → token de reset</li>
+        <li>Cambio de contraseña</li>
+        <li>En producción Render Free: Resend (HTTPS) porque SMTP suele estar bloqueado</li>
+      </ul>
+      <p class="muted">El registro actual puede entrar sin verificación de email obligatoria.</p>
+    </section>
+
+    <section class="slide">
+      <span class="who">Carpio</span>
+      <h2>Roles y permisos</h2>
+      <div class="grid2">
+        <div class="card">
+          <h3>Modelo</h3>
+          <ul>
+            <li>Owner / roles de miembro</li>
+            <li><code>ServerPermissionService</code> (domain)</li>
+            <li>Assert owner en operaciones sensibles</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Ejemplos protegidos</h3>
+          <ul>
+            <li>Borrar servidor / canal</li>
+            <li>Cambiar visibilidad</li>
+            <li>Gestionar invitaciones</li>
+            <li>Cambiar roles / expulsar</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <span class="who">Carpio</span>
+      <h2>Otras medidas</h2>
+      <ul>
+        <li><strong>CORS</strong> restringido a URLs del frontend (y previews Vercel)</li>
+        <li>Variables secretas en Render (<code>JWT_SECRET</code>, Mongo, AWS…)</li>
+        <li>Uploads de avatar con validación (multer, tamaño/tipo)</li>
+        <li>Códigos de invitación generados de forma segura</li>
+        <li class="muted">Mejora pendiente: validar JWT también en Socket.IO (hoy identidad por payload)</li>
+      </ul>
+    </section>
+
+    <!-- ========== MAMANI ========== -->
+    <section class="slide title-slide">
+      <span class="who">Presenta: Mamani</span>
+      <h1>6. Voz, video y screen share</h1>
+      <p class="subtitle">Módulo avanzado de tiempo real</p>
+    </section>
+
+    <section class="slide">
+      <span class="who">Mamani</span>
+      <h2>Modelo de 3 capas en una llamada</h2>
+      <div class="grid3">
+        <div class="card">
+          <h3>1. Credenciales</h3>
+          <p><code>POST /api/voice/chime/join</code></p>
+          <p class="muted">Backend → Meeting + Attendee</p>
+        </div>
+        <div class="card">
+          <h3>2. Media</h3>
+          <p>Amazon Chime SDK</p>
+          <p class="muted">Audio · vídeo · pantalla (WebRTC)</p>
+        </div>
+        <div class="card">
+          <h3>3. Roster</h3>
+          <p>Firebase Firestore</p>
+          <p class="muted">Quién está en la sala</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <span class="who">Mamani</span>
+      <h2>Web vs móvil</h2>
+      <div class="grid2">
+        <div class="card">
+          <h3>Frontend (React)</h3>
+          <ul>
+            <li><code>ChimeMeetingManager</code></li>
+            <li><code>useVoiceChannel</code></li>
+            <li><code>VoiceChannelPanel</code></li>
+            <li>Firestore presence en paralelo</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>LinkChat (Flutter)</h3>
+          <ul>
+            <li>WebView + <code>assets/chime/voice.html</code></li>
+            <li><code>VoiceSessionController</code></li>
+            <li>Un solo WebView estable (<code>CallPipOverlay</code>)</li>
+            <li>PiP sistema + screen share nativo (Kotlin)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <span class="who">Mamani</span>
+      <h2>Compartir pantalla (Android)</h2>
+      <ul>
+        <li><strong>Kotlin:</strong> MediaProjection + <code>ScreenCaptureService</code> (foreground)</li>
+        <li><strong>Dart:</strong> recibe frames → los empuja al WebView Chime</li>
+        <li><strong>PiP:</strong> Picture-in-Picture de sistema al salir de la app</li>
+        <li><strong>Burbuja in-app:</strong> flotante para volver a la conferencia</li>
+      </ul>
+      <p class="muted">ID de meeting: <code>linkchat-{"{serverId}"}-{"{channelId}"}</code></p>
+    </section>
+
+    <section class="slide">
+      <span class="who">Mamani</span>
+      <h2>Herramientas de este módulo</h2>
+      <ul>
+        <li>Amazon Chime SDK (JS) + AWS Lambda (fallback de join)</li>
+        <li>Firebase Firestore</li>
+        <li>WebView Flutter</li>
+        <li>Kotlin MethodChannels (`pip`, `screen_share`)</li>
+        <li>permission_handler (mic / cámara)</li>
+      </ul>
+    </section>
+
+    <!-- ========== GERMAN ========== -->
+    <section class="slide title-slide">
+      <span class="who">Presenta: German</span>
+      <h1>7. Despliegue, cloud y pruebas</h1>
+      <p class="subtitle">Infraestructura real del proyecto (sin Docker)</p>
+    </section>
+
+    <section class="slide">
+      <span class="who">German</span>
+      <h2>Mapa de servicios en producción</h2>
+      <table>
+        <thead><tr><th>Servicio</th><th>Plataforma</th><th>URL / nota</th></tr></thead>
+        <tbody>
+          <tr><td>API + Socket</td><td><strong>Render</strong></td><td>linck-chat.onrender.com</td></tr>
+          <tr><td>Web SPA</td><td><strong>Vercel</strong></td><td>linck-chat-global.vercel.app</td></tr>
+          <tr><td>Base de datos</td><td><strong>MongoDB Atlas</strong></td><td>Cluster cloud</td></tr>
+          <tr><td>Presencia voz</td><td><strong>Firebase</strong></td><td>Firestore</td></tr>
+          <tr><td>Avatares</td><td><strong>AWS S3</strong></td><td>us-east-1</td></tr>
+          <tr><td>Meetings</td><td><strong>Amazon Chime</strong> (+ Lambda)</td><td>Join API</td></tr>
+          <tr><td>Email</td><td><strong>Resend</strong> / SMTP</td><td>Reset password</td></tr>
+          <tr><td>App Android</td><td>APK release</td><td>Distribución directa</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="slide">
+      <span class="who">German</span>
+      <h2>¿Por qué no Docker?</h2>
+      <div class="card">
+        <ul>
+          <li>El hosting elegido es <strong>PaaS managed</strong>: Render y Vercel construyen y ejecutan desde el repo GitHub</li>
+          <li>No necesitamos contenedores propios para el alcance del curso</li>
+          <li>MongoDB Atlas, Firebase y AWS ya son servicios cloud</li>
+          <li>Beneficio: menos overhead de ops, deploy por push a <code>main</code></li>
+        </ul>
+      </div>
+      <p class="muted">Si en el futuro se pide Docker: se puede contenerizar el backend; hoy no forma parte del pipeline.</p>
+    </section>
+
+    <section class="slide">
+      <span class="who">German</span>
+      <h2>Flujo de despliegue</h2>
+      <div class="flow">GitHub (main)
+  ├─ Render: root backend/ → npm ci → npm start
+  └─ Vercel: root frontend/ → vite build → SPA
+
+App móvil:
+  flutter build apk --release
+  → releases/LinkChat-x.y.z.apk (compartir fuera de git)</div>
+    </section>
+
+    <section class="slide">
+      <span class="who">German</span>
+      <h2>Pruebas y verificación</h2>
+      <ul>
+        <li>Health check: <code>GET /health</code> en Render</li>
+        <li>Prueba manual: registro → servidor → chat → DM → voz</li>
+        <li>Compatibilidad web ↔ móvil en la misma sala Chime</li>
+        <li>Variables de entorno auditadas (CORS, JWT, Mongo, Chime)</li>
+        <li>Cliente socket de prueba en backend: <code>npm run socket:cli</code></li>
+        <li>Lint frontend (ESLint) · analysis Flutter (<code>flutter_lints</code>)</li>
+      </ul>
+    </section>
+
+    <!-- ========== DEMO ========== -->
+    <section class="slide title-slide">
+      <span class="who">Presenta: Mamani</span>
+      <h1>8. Demostración</h1>
+      <p class="subtitle">Recorrido del aplicativo en vivo</p>
+    </section>
+
+    <section class="slide">
+      <span class="who">Mamani — Demo</span>
+      <h2>Guion sugerido (6–8 min)</h2>
+      <ol>
+        <li>Abrir web → registro / login</li>
+        <li>Crear o entrar a un servidor</li>
+        <li>Chat de texto en un canal (2 clientes)</li>
+        <li>Abrir DM entre dos usuarios</li>
+        <li>Entrar a sala de voz: mic + cámara</li>
+        <li>Unir app Android a la misma sala</li>
+        <li>Compartir pantalla (móvil o web)</li>
+        <li>Mostrar PiP / burbuja al minimizar (móvil)</li>
+      </ol>
+    </section>
+
+    <section class="slide">
+      <span class="who">Mamani — Demo</span>
+      <h2>URLs y artefacto</h2>
+      <div class="card">
+        <ul>
+          <li><strong>Web:</strong> https://linck-chat-global.vercel.app</li>
+          <li><strong>API:</strong> https://linck-chat.onrender.com</li>
+          <li><strong>APK:</strong> <code>releases/LinkChat-1.0.2.apk</code></li>
+          <li><strong>Repo:</strong> github.com/AngelMamani/linck_chat</li>
+        </ul>
+      </div>
+      <p class="muted">Tip: avivar Render antes (puede dormir en plan Free).</p>
+    </section>
+
+    <!-- ========== CIERRE ========== -->
+    <section class="slide title-slide">
+      <span class="who">Equipo</span>
+      <h1>9. Conclusiones</h1>
+    </section>
+
+    <section class="slide">
+      <span class="who">Equipo</span>
+      <h2>Logros</h2>
+      <ul>
+        <li>Sistema distribuido real: web + API + móvil sobre el mismo backend</li>
+        <li>Arquitectura limpia y documentada en los tres módulos</li>
+        <li>Chat en tiempo real (Socket.IO) + conferencia (Chime + Firebase)</li>
+        <li>Despliegue cloud sin contenedores propios (Render / Vercel / Atlas)</li>
+        <li>Experiencia móvil avanzada: PiP y screen share nativo</li>
+      </ul>
+    </section>
+
+    <section class="slide">
+      <span class="who">Equipo</span>
+      <h2>Trabajo futuro</h2>
+      <ul>
+        <li>JWT en conexiones Socket.IO</li>
+        <li>Notificaciones push en móvil</li>
+        <li>Mejor gestión de roles (UI + políticas)</li>
+        <li>Pruebas automatizadas (API / e2e)</li>
+        <li>Observabilidad (logs/métricas en cloud)</li>
+      </ul>
+    </section>
+
+    <section class="slide title-slide">
+      <h1>Gracias</h1>
+      <p class="subtitle">LinkChat — Sistema distribuido de chat en tiempo real</p>
+      <p class="muted">¿Preguntas?</p>
+      <p class="muted">Docs: backend/ · frontend/ · linkchat/ ARCHITECTURE.md</p>
+    </section>
+
+  </div>
+
+  <div class="footer-bar">
+    <span class="brand">LinkChat</span>
+    <span id="progress">1 / 1</span>
+    <span class="keys">← → · Espacio · clic</span>
+  </div>
+
+  <script>
+    const slides = [...document.querySelectorAll(".slide")];
+    let i = 0;
+    const progress = document.getElementById("progress");
+
+    function show(n) {
+      i = Math.max(0, Math.min(slides.length - 1, n));
+      slides.forEach((s, idx) => s.classList.toggle("active", idx === i));
+      progress.textContent = `${i + 1} / ${slides.length}`;
+      location.hash = String(i + 1);
+    }
+
+    function next() { show(i + 1); }
+    function prev() { show(i - 1); }
+
+    document.addEventListener("keydown", (e) => {
+      if (["ArrowRight", "PageDown", " ", "Enter"].includes(e.key)) {
+        e.preventDefault();
+        next();
+      } else if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) {
+        e.preventDefault();
+        prev();
+      } else if (e.key === "Home") show(0);
+      else if (e.key === "End") show(slides.length - 1);
+    });
+
+    document.getElementById("deck").addEventListener("click", (e) => {
+      if (e.target.closest("a")) return;
+      if (e.clientX > window.innerWidth * 0.55) next();
+      else prev();
+    });
+
+    const fromHash = Number(location.hash.replace("#", ""));
+    show(Number.isFinite(fromHash) && fromHash > 0 ? fromHash - 1 : 0);
+  </script>
+</body>
+</html>

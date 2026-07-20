@@ -31,12 +31,9 @@
         padding: 8px 8px 4px;
         gap: 6px;
       }
+      /* Flutter ya pinta título + strip de conectados arriba. */
       #header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        flex-shrink: 0;
+        display: none;
       }
       #header h1 {
         margin: 0;
@@ -47,13 +44,9 @@
         color: var(--muted);
         font-size: 11px;
       }
+      /* Evita doble barra de conectados (Flutter + WebView). */
       #people {
-        display: flex;
-        flex-shrink: 0;
-        gap: 10px;
-        overflow-x: auto;
-        padding: 2px 2px 6px;
-        -webkit-overflow-scrolling: touch;
+        display: none;
       }
       #people .person {
         flex: 0 0 auto;

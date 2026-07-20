@@ -19,7 +19,6 @@ import {
   Volume2,
   X,
 } from 'lucide-react'
-import { io } from 'socket.io-client'
 import AppShell from '../components/app-shell'
 import ConfirmDeleteModal from '../components/confirm-delete-modal'
 import CreateChannelModal from '../components/create-channel-modal'
@@ -47,8 +46,7 @@ import {
   voicePresenceRepository,
 } from "../composition/container.js";
 import { getTypingMessage } from "../utils/typing.js";
-
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ?? 'http://localhost:4000'
+import { createAuthenticatedSocket } from "../../infrastructure/socket/appSocket.js";
 
 function formatTime(date) {
   return new Intl.DateTimeFormat('es', {
@@ -288,17 +286,20 @@ function ServerPage({
   useEffect(() => {
     if (selectedView !== 'text' || !selectedChannelId || !currentUser?.username) return
 
-    const socket = io(SOCKET_URL)
+    const socket = createAuthenticatedSocket()
     const remoteTypingTimeouts = remoteTypingTimeoutsRef.current
     socketRef.current = socket
 
     socket.on('connect', () => {
       setIsSocketConnected(true)
+      socket.emit('join_user', {
+        username: currentUser.username,
+        avatarUrl: currentUser.avatarUrl,
+      })
       socket.emit('join_channel', {
         username: currentUser.username,
         channelId: selectedChannelId,
         avatarUrl: currentUser.avatarUrl,
-        userId: currentUser.id,
       })
     })
 
@@ -396,7 +397,15 @@ function ServerPage({
     setError('')
   }
 
-  function handleSelectVoiceChannel(channelId) {
+  async function handleSelectVoiceChannel(channelId) {
+    if (
+      isVoiceJoined &&
+      selectedVoiceChannelId &&
+      selectedVoiceChannelId !== channelId
+    ) {
+      await leaveVoiceChannel()
+    }
+
     setSelectedView('voice')
     setSelectedVoiceChannelId(channelId)
     setSelectedChannelId('')

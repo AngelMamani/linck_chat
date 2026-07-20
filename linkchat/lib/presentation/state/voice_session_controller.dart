@@ -328,26 +328,26 @@ class VoiceSessionController extends ChangeNotifier {
           .watchParticipants(serverId: serverId, channelId: channel.id)
           .listen(
         (list) {
-          final mapped = list
-              .map(
-                (p) {
-                  final uname = p.username.trim().isNotEmpty
-                      ? p.username.trim()
-                      : (p.name?.trim().isNotEmpty == true
-                          ? p.name!.trim()
-                          : "usuario");
-                  return VoiceParticipant(
-                    userId: p.userId,
-                    username: uname,
-                    name: p.name,
-                    avatarUrl: p.avatarUrl,
-                    isMuted: p.isMuted,
-                    isDeafened: p.isDeafened,
-                    isLocal: p.userId == user.id,
-                  );
-                },
-              )
-              .toList();
+          final byId = <String, VoiceParticipant>{};
+          for (final p in list) {
+            final id = p.userId.trim();
+            if (id.isEmpty || byId.containsKey(id)) continue;
+            final uname = p.username.trim().isNotEmpty
+                ? p.username.trim()
+                : (p.name?.trim().isNotEmpty == true
+                    ? p.name!.trim()
+                    : "usuario");
+            byId[id] = VoiceParticipant(
+              userId: id,
+              username: uname,
+              name: p.name,
+              avatarUrl: p.avatarUrl,
+              isMuted: p.isMuted,
+              isDeafened: p.isDeafened,
+              isLocal: id == user.id,
+            );
+          }
+          final mapped = byId.values.toList();
           // Local primero.
           mapped.sort((a, b) {
             if (a.isLocal == b.isLocal) return 0;
