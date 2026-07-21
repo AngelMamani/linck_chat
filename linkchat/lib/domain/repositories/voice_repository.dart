@@ -38,6 +38,18 @@ abstract class VoicePresenceRepository {
     required String userId,
     required Map<String, dynamic> data,
   });
+
+  Future<void> heartbeatParticipant({
+    required String serverId,
+    required String channelId,
+    required String userId,
+  });
+
+  Future<int> pruneStaleParticipants({
+    required String serverId,
+    required String channelId,
+    String? keepUserId,
+  });
 }
 
 abstract class VoiceMeetingRepository {

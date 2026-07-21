@@ -55,9 +55,61 @@ function formatTime(date) {
   }).format(new Date(date))
 }
 
+function isSameCalendarDay(left, right) {
+  const a = new Date(left)
+  const b = new Date(right)
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  )
+}
+
+function formatDayLabel(date) {
+  const value = new Date(date)
+  const today = new Date()
+  const yesterday = new Date()
+  yesterday.setDate(today.getDate() - 1)
+
+  if (isSameCalendarDay(value, today)) return 'Hoy'
+  if (isSameCalendarDay(value, yesterday)) return 'Ayer'
+
+  return new Intl.DateTimeFormat('es', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(value)
+}
+
 function shortenText(value = '', maxLength = 30) {
   if (value.length <= maxLength) return value
   return `${value.slice(0, maxLength - 1).trimEnd()}…`
+}
+
+function enrichVoiceParticipantWithMembers(participant, membersByUserId, membersByUsername) {
+  if (!participant) return participant
+  if (participant.avatarUrl) return participant
+
+  const byId =
+    participant.userId != null
+      ? membersByUserId.get(String(participant.userId))
+      : null
+  const usernameKey = String(participant.username || participant.name || '')
+    .trim()
+    .replace(/^@/, '')
+    .toLowerCase()
+  const byUsername = usernameKey ? membersByUsername.get(usernameKey) : null
+  const memberUser = byId || byUsername
+
+  if (!memberUser?.avatarUrl) return participant
+
+  return {
+    ...participant,
+    avatarUrl: memberUser.avatarUrl,
+    username: participant.username || memberUser.username,
+    name: participant.name || memberUser.name || memberUser.username,
+    userId: participant.userId || memberUser.id,
+  }
 }
 
 function ServerPage({
@@ -155,6 +207,10 @@ function ServerPage({
     toggleDeafen: toggleVoiceDeafen,
     toggleVideo: toggleVoiceVideo,
     toggleScreenShare: toggleVoiceScreenShare,
+    listMediaDevices: listVoiceMediaDevices,
+    switchAudioInput: switchVoiceAudioInput,
+    switchAudioOutput: switchVoiceAudioOutput,
+    switchVideoInput: switchVoiceVideoInput,
     registerVideoElement,
     unregisterVideoElement,
     registerContentVideoElement,
@@ -168,6 +224,33 @@ function ServerPage({
     ),
     [serverMembers],
   )
+
+  const membersByUserId = useMemo(
+    () => new Map(
+      serverMembers.map((member) => [String(member.user.id), member.user]),
+    ),
+    [serverMembers],
+  )
+
+  const displayVoiceParticipants = useMemo(
+    () =>
+      voiceParticipants.map((participant) =>
+        enrichVoiceParticipantWithMembers(participant, membersByUserId, membersByUsername),
+      ),
+    [voiceParticipants, membersByUserId, membersByUsername],
+  )
+
+  const displayVoicePresenceByChannel = useMemo(() => {
+    const next = {}
+
+    for (const [channelId, participants] of Object.entries(voicePresenceByChannel)) {
+      next[channelId] = (participants ?? []).map((participant) =>
+        enrichVoiceParticipantWithMembers(participant, membersByUserId, membersByUsername),
+      )
+    }
+
+    return next
+  }, [voicePresenceByChannel, membersByUserId, membersByUsername])
 
   const typingMessage = getTypingMessage(typingUsers)
 
@@ -393,8 +476,26 @@ function ServerPage({
   function handleSelectTextChannel(channelId) {
     setSelectedView('text')
     setSelectedChannelId(channelId)
-    setSelectedVoiceChannelId('')
+    if (!isVoiceJoined) {
+      setSelectedVoiceChannelId('')
+    }
     setError('')
+  }
+
+  function handleOpenTextFromVoice() {
+    const fallbackChannelId = selectedChannelId || channels[0]?.id || ''
+    setSelectedView('text')
+    if (fallbackChannelId) {
+      setSelectedChannelId(fallbackChannelId)
+    }
+    setError('')
+  }
+
+  function handleReturnToVoice() {
+    if (!selectedVoiceChannelId) return
+    setSelectedView('voice')
+    setSelectedChannelId('')
+    setVoiceError('')
   }
 
   async function handleSelectVoiceChannel(channelId) {
@@ -671,22 +772,22 @@ function ServerPage({
   }
 
   const sidebarHeader = (
-    <div className="border-b border-slate-200 p-4 dark:border-white/10">
+    <div className="border-b border-teal-400/15 p-4">
       <button
         type="button"
-        className="mb-3 text-sm font-semibold text-slate-500 transition hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-300"
+        className="mb-3 text-sm font-semibold text-slate-400 transition hover:text-teal-300"
         onClick={onBack}
       >
         ← Volver al inicio
       </button>
       <div className="flex items-start justify-between gap-2">
-        <h1 className="min-w-0 flex-1 truncate text-lg font-black" title={server.name}>
+        <h1 className="gamer-display min-w-0 flex-1 truncate text-base text-white" title={server.name}>
           {shortenText(server.name)}
         </h1>
         {isServerAdmin ? (
           <button
             type="button"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/10 hover:text-white"
             title="Configuración del servidor"
             onClick={() => setIsSettingsModalOpen(true)}
           >
@@ -694,11 +795,11 @@ function ServerPage({
           </button>
         ) : null}
       </div>
-      <p className="mt-1 text-xs font-bold uppercase tracking-wide text-teal-400">
+      <p className="gamer-chip mt-1 text-[10px] text-teal-300">
         {server.visibility === 'private' ? 'Privado' : 'Público'}
         {isServerOwner ? ' · Dueño' : isServerAdmin ? ' · Admin' : ''}
       </p>
-      <p className="mt-1 overflow-hidden text-sm leading-5 text-slate-500 dark:text-slate-400 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]">
+      <p className="mt-1 overflow-hidden text-sm leading-5 text-slate-400 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]">
         {server.description || 'Servidor de LinkChat'}
       </p>
       {!isServerOwner ? (
@@ -724,13 +825,13 @@ function ServerPage({
     <section className="space-y-5 p-4">
       <div>
         <div className="mb-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-normal text-slate-600 dark:text-slate-300">
+          <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-normal text-slate-300">
             <Hash size={16} /> Canales de texto
           </div>
           {isServerAdmin ? (
             <button
               type="button"
-              className="inline-flex size-8 items-center justify-center rounded-lg bg-teal-600 text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+              className="inline-flex size-8 items-center justify-center rounded-lg bg-[#57f287] text-slate-950 transition hover:bg-[#7af5a0] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
               title="Crear canal de texto"
               onClick={() => {
                 setChannelModalError('')
@@ -748,13 +849,13 @@ function ServerPage({
         </div>
 
         {isLoadingChannels ? (
-          <p className="flex items-center gap-2 rounded-lg bg-slate-100 p-3 text-sm text-slate-500 dark:bg-white/10 dark:text-slate-300">
+          <p className="flex items-center gap-2 rounded-lg bg-white/10 p-3 text-sm text-slate-300">
             <LoaderCircle className="animate-spin" size={16} /> Cargando canales…
           </p>
         ) : null}
 
         {!isLoadingChannels && channels.length === 0 ? (
-          <p className="rounded-lg bg-slate-100 p-3 text-sm text-slate-500 dark:bg-white/10 dark:text-slate-300">
+          <p className="rounded-lg bg-white/10 p-3 text-sm text-slate-300">
             Este servidor no tiene canales de texto.
           </p>
         ) : null}
@@ -764,7 +865,7 @@ function ServerPage({
             <div key={channel.id} className="group flex min-w-0 items-center gap-1">
               <button
                 type="button"
-                className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-left transition ${selectedView === 'text' && channel.id === selectedChannelId ? 'bg-teal-600 text-white' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10'}`}
+                className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-left transition ${selectedView === 'text' && channel.id === selectedChannelId ? 'app-channel-active' : 'text-slate-300 hover:bg-white/10'}`}
                 onClick={() => handleSelectTextChannel(channel.id)}
               >
                 <Hash className="shrink-0" size={17} />
@@ -793,13 +894,13 @@ function ServerPage({
 
       <div>
         <div className="mb-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-normal text-slate-600 dark:text-slate-300">
+          <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-normal text-slate-300">
             <Volume2 size={16} /> Canales de voz
           </div>
           {isVoiceEnabled && isServerAdmin ? (
             <button
               type="button"
-              className="inline-flex size-8 items-center justify-center rounded-lg bg-teal-600 text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+              className="inline-flex size-8 items-center justify-center rounded-lg bg-[#57f287] text-slate-950 transition hover:bg-[#7af5a0] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
               title="Crear canal de voz"
               onClick={() => {
                 setChannelModalError('')
@@ -823,13 +924,13 @@ function ServerPage({
         ) : null}
 
         {isVoiceEnabled && isLoadingVoiceChannels ? (
-          <p className="flex items-center gap-2 rounded-lg bg-slate-100 p-3 text-sm text-slate-500 dark:bg-white/10 dark:text-slate-300">
+          <p className="flex items-center gap-2 rounded-lg bg-white/10 p-3 text-sm text-slate-300">
             <LoaderCircle className="animate-spin" size={16} /> Cargando voz…
           </p>
         ) : null}
 
         {isVoiceEnabled && !isLoadingVoiceChannels && voiceChannels.length === 0 ? (
-          <p className="rounded-lg bg-slate-100 p-3 text-sm text-slate-500 dark:bg-white/10 dark:text-slate-300">
+          <p className="rounded-lg bg-white/10 p-3 text-sm text-slate-300">
             {isServerAdmin
               ? 'Crea un canal de voz con el botón +.'
               : 'Aún no hay canales de voz en este servidor.'}
@@ -842,8 +943,8 @@ function ServerPage({
               selectedView === 'voice' && channel.id === selectedVoiceChannelId
             const channelParticipants =
               selectedView === 'voice' && channel.id === selectedVoiceChannelId && isVoiceJoined
-                ? voiceParticipants
-                : voicePresenceByChannel[channel.id] ?? []
+                ? displayVoiceParticipants
+                : displayVoicePresenceByChannel[channel.id] ?? []
             const participantCount = channelParticipants.length
 
             return (
@@ -851,7 +952,7 @@ function ServerPage({
                 <div className="group flex min-w-0 items-center gap-1">
                   <button
                     type="button"
-                    className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-left transition ${isActiveVoice ? 'bg-emerald-600/20 text-emerald-700 dark:text-emerald-300' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10'}`}
+                    className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-left transition ${isActiveVoice ? 'app-channel-active' : 'text-slate-300 hover:bg-white/10'}`}
                     onClick={() => handleSelectVoiceChannel(channel.id)}
                   >
                     <Volume2
@@ -860,7 +961,7 @@ function ServerPage({
                     />
                     <span className="truncate">{channel.name}</span>
                     {participantCount > 0 ? (
-                      <span className="ml-auto shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-300">
+                      <span className="ml-auto shrink-0 rounded-full bg-[#57f287]/15 px-2 py-0.5 text-[11px] font-bold text-[#57f287]">
                         {participantCount}
                       </span>
                     ) : null}
@@ -884,16 +985,24 @@ function ServerPage({
                 </div>
 
                 {channelParticipants.length > 0 ? (
-                  <div className="ml-2 grid gap-1 border-l border-emerald-500/30 pl-3">
+                  <div className="ml-2 grid gap-1 border-l border-[#57f287]/30 pl-3">
                     {channelParticipants.map((participant) => (
                       <div
                         key={participant.userId}
-                        className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-slate-600 dark:text-slate-300"
+                        className={`flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm transition ${
+                          participant.isSpeaking && !participant.isMuted
+                            ? 'bg-[#57f287]/15 text-[#57f287] ring-1 ring-[#57f287]/40'
+                            : 'text-slate-300'
+                        }`}
                       >
                         <UserAvatar
                           user={participant}
                           name={participant.username || participant.name}
-                          className="size-6 shrink-0"
+                          className={`size-6 shrink-0 ${
+                            participant.isSpeaking && !participant.isMuted
+                              ? 'ring-2 ring-[#57f287]'
+                              : ''
+                          }`}
                           textClassName="text-[10px]"
                         />
                         <span className="truncate">
@@ -903,6 +1012,11 @@ function ServerPage({
                               ? `@${String(participant.name).replace(/^@/, "")}`
                               : "@Participante"}
                         </span>
+                        {participant.isSpeaking && !participant.isMuted ? (
+                          <span className="ml-auto shrink-0 text-[9px] font-bold uppercase tracking-wide text-[#57f287]">
+                            Habla
+                          </span>
+                        ) : null}
                         {participant.isMuted ? (
                           <MicOff size={14} className="shrink-0 text-red-400" />
                         ) : null}
@@ -928,12 +1042,12 @@ function ServerPage({
       {isServerAdmin ? (
         <div>
           <div className="mb-3 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-normal text-slate-600 dark:text-slate-300">
+            <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-normal text-slate-300">
               <Link2 size={16} /> Invitaciones
             </div>
             <button
               type="button"
-              className="inline-flex size-8 items-center justify-center rounded-lg bg-teal-600 text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+              className="inline-flex size-8 items-center justify-center rounded-lg bg-[#57f287] text-slate-950 transition hover:bg-[#7af5a0] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
               title="Generar código de invitación"
               onClick={() => setIsInviteModalOpen(true)}
               disabled={false}
@@ -949,13 +1063,13 @@ function ServerPage({
           ) : null}
 
           {isLoadingInvitations ? (
-            <p className="flex items-center gap-2 rounded-lg bg-slate-100 p-3 text-sm text-slate-500 dark:bg-white/10 dark:text-slate-300">
+            <p className="flex items-center gap-2 rounded-lg bg-white/10 p-3 text-sm text-slate-300">
               <LoaderCircle className="animate-spin" size={16} /> Cargando…
             </p>
           ) : null}
 
           {!isLoadingInvitations && invitations.filter((item) => item.active !== false).length === 0 ? (
-            <p className="rounded-lg bg-slate-100 p-3 text-sm text-slate-500 dark:bg-white/10 dark:text-slate-300">
+            <p className="rounded-lg bg-white/10 p-3 text-sm text-slate-300">
               Crea un código y compártelo con quien quieras aceptar.
             </p>
           ) : null}
@@ -966,7 +1080,7 @@ function ServerPage({
               .map((invitation) => (
                 <div
                   key={invitation._id ?? invitation.code}
-                  className="flex min-w-0 items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 dark:bg-white/10"
+                  className="flex min-w-0 items-center gap-2 rounded-lg bg-white/10 px-3 py-2"
                 >
                   <code className="min-w-0 flex-1 truncate text-sm font-semibold text-teal-600 dark:text-teal-300">
                     {invitation.code}
@@ -994,7 +1108,7 @@ function ServerPage({
       ) : null}
 
       <div>
-        <div className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-normal text-slate-600 dark:text-slate-300">
+        <div className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-normal text-slate-300">
           <MessageCircle size={16} /> Miembros
         </div>
 
@@ -1007,11 +1121,11 @@ function ServerPage({
             return (
               <div
                 key={member.id}
-                className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-2 text-slate-600 dark:text-slate-300"
+                className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-2 text-slate-300"
               >
                 <button
                   type="button"
-                  className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left transition hover:bg-slate-100 dark:hover:bg-white/10"
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left transition hover:bg-white/10"
                   onClick={() => {
                     if (!isSelf) onMessageUser?.(member.user)
                   }}
@@ -1122,13 +1236,20 @@ function ServerPage({
       sidebarHeader={sidebarHeader}
       sidebarContent={sidebarContent}
       sidebarFooter={
-        selectedView === 'voice' && selectedVoiceChannel && isVoiceJoined ? (
-          <VoiceConnectedBar
-            channelName={selectedVoiceChannel.name}
-            serverName={server.name}
-            isMuted={isVoiceMuted}
-            isDeafened={isVoiceDeafened}
-          />
+        isVoiceJoined && selectedVoiceChannel ? (
+          <button
+            type="button"
+            className="w-full text-left"
+            onClick={handleReturnToVoice}
+            title="Volver al canal de voz"
+          >
+            <VoiceConnectedBar
+              channelName={selectedVoiceChannel.name}
+              serverName={server.name}
+              isMuted={isVoiceMuted}
+              isDeafened={isVoiceDeafened}
+            />
+          </button>
         ) : null
       }
       mobileTitle={
@@ -1139,13 +1260,14 @@ function ServerPage({
             : server.name
       }
     >
+      <audio ref={audioElementRef} className="hidden" aria-hidden="true" />
+
       {selectedView === 'voice' && selectedVoiceChannel ? (
         <>
           <VoiceChannelPanel
             channel={selectedVoiceChannel}
             currentUser={currentUser}
-            participants={voiceParticipants}
-            audioElementRef={audioElementRef}
+            participants={displayVoiceParticipants}
             isConnecting={isVoiceConnecting}
             isJoined={isVoiceJoined}
             isMuted={isVoiceMuted}
@@ -1159,6 +1281,12 @@ function ServerPage({
             onToggleVideo={toggleVoiceVideo}
             onToggleScreenShare={toggleVoiceScreenShare}
             onDisconnect={handleLeaveVoiceChannel}
+            onInvite={() => setIsInviteModalOpen(true)}
+            onOpenTextChat={handleOpenTextFromVoice}
+            onListMediaDevices={listVoiceMediaDevices}
+            onSwitchAudioInput={switchVoiceAudioInput}
+            onSwitchAudioOutput={switchVoiceAudioOutput}
+            onSwitchVideoInput={switchVoiceVideoInput}
             registerVideoElement={registerVideoElement}
             unregisterVideoElement={unregisterVideoElement}
             registerContentVideoElement={registerContentVideoElement}
@@ -1166,56 +1294,94 @@ function ServerPage({
           />
         </>
       ) : (
-        <section className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-slate-50 dark:bg-slate-900">
-          <header className="flex min-h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3 dark:border-white/10 dark:bg-slate-950 sm:min-h-16 sm:px-5 lg:min-h-20">
-            <div className="min-w-0">
-              <p className="text-xs font-bold uppercase tracking-normal text-teal-600 dark:text-teal-400">Canal</p>
-              <p className="hidden text-xs text-slate-500 dark:text-slate-400 sm:block sm:text-sm">
-                {isSocketConnected ? 'Conectado en tiempo real' : 'Sin conexión en tiempo real'}
-              </p>
-              <h2 className="flex min-w-0 items-center gap-1.5 text-base font-semibold sm:gap-2 sm:text-lg lg:text-xl">
-                <Hash className="shrink-0" size={18} />
-                <span className="truncate">{selectedChannel?.name ?? 'Selecciona un canal'}</span>
-              </h2>
+        <section className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-[#030712]">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_12%_0%,rgba(87,242,135,0.08),transparent_42%),radial-gradient(ellipse_at_90%_100%,rgba(45,212,191,0.06),transparent_40%)]" />
+
+          <header className="relative z-10 flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-teal-400/15 bg-[#0a1220]/90 px-3 backdrop-blur-sm sm:min-h-16 sm:px-5">
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#57f287]/15 text-[#57f287]">
+                  <Hash size={16} />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="gamer-display truncate text-sm text-white sm:text-base">
+                    {selectedChannel?.name ?? 'Selecciona un canal'}
+                  </h2>
+                  <p className="truncate text-[11px] text-slate-500 sm:text-xs">
+                    {selectedChannel
+                      ? 'Conversación en tiempo real'
+                      : 'Abre el menú y elige un canal de texto'}
+                  </p>
+                </div>
+              </div>
             </div>
+
+            <span
+              className={`gamer-chip inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[9px] sm:text-[10px] ${
+                isSocketConnected
+                  ? 'bg-[#57f287]/10 text-[#57f287]'
+                  : 'bg-rose-500/10 text-rose-300'
+              }`}
+            >
+              <span
+                className={`size-1.5 rounded-full ${
+                  isSocketConnected ? 'bg-[#57f287] shadow-[0_0_8px_#57f287]' : 'bg-rose-400'
+                }`}
+              />
+              {isSocketConnected ? 'En vivo' : 'Sin conexión'}
+            </span>
           </header>
 
           {error || voiceError ? (
-            <div className="mx-4 mt-4 flex shrink-0 items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+            <div className="relative z-10 mx-3 mt-3 flex shrink-0 items-start gap-3 rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm text-rose-200 sm:mx-4">
               <AlertCircle className="mt-0.5 shrink-0" size={18} />
               <span>{error || voiceError}</span>
             </div>
           ) : null}
 
           {channelNotice ? (
-            <div className="pointer-events-none absolute inset-x-3 top-20 z-20 min-w-0 overflow-hidden rounded-lg border border-teal-200 bg-teal-50/95 px-3 py-2.5 text-sm font-semibold text-teal-800 shadow-lg backdrop-blur dark:border-teal-800 dark:bg-teal-950/95 dark:text-teal-200 sm:inset-x-4 sm:top-24 sm:px-4 sm:py-3">
+            <div className="pointer-events-none absolute inset-x-3 top-[4.25rem] z-20 min-w-0 overflow-hidden rounded-xl border border-[#57f287]/25 bg-[#0a1220]/95 px-3 py-2.5 text-sm font-semibold text-[#57f287] shadow-lg backdrop-blur sm:inset-x-4 sm:px-4">
               <p className="truncate">{channelNotice}</p>
             </div>
           ) : null}
 
           <div
             ref={messagesContainerRef}
-            className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-3 sm:px-5 sm:py-4"
+            className="relative z-10 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-2 py-3 sm:px-3 sm:py-4"
           >
             {!selectedChannel ? (
-              <div className="grid h-full place-items-center px-4 text-center text-slate-500 dark:text-slate-400">
-                <div className="max-w-sm">
-                  <Hash className="mx-auto text-teal-500/70" size={28} />
-                  <p className="mt-3 text-base font-semibold text-slate-700 dark:text-slate-200">
-                    Elige un canal
-                  </p>
-                  <p className="mt-2 text-sm leading-6">
-                    En móvil o tablet, abre el menú ☰ y toca un canal de texto o de voz.
+              <div className="grid h-full place-items-center px-4 text-center">
+                <div className="gamer-panel max-w-sm rounded-2xl bg-[#0a1220]/80 p-8">
+                  <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#57f287]/15 text-[#57f287]">
+                    <Hash size={24} />
+                  </span>
+                  <p className="gamer-display mt-4 text-lg text-white">Elige un canal</p>
+                  <p className="mt-2 text-sm leading-6 text-slate-400">
+                    En móvil o tablet, abre el menú y toca un canal de texto o de voz.
                   </p>
                 </div>
               </div>
             ) : messages.length === 0 ? (
-              <div className="grid h-full place-items-center text-center text-slate-500 dark:text-slate-400">
-                <p>No hay mensajes todavía en #{selectedChannel.name}.</p>
+              <div className="grid h-full place-items-center px-4 text-center">
+                <div className="max-w-md">
+                  <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#57f287] text-slate-950">
+                    <Hash size={28} />
+                  </span>
+                  <h3 className="gamer-display mt-5 text-2xl text-white">
+                    #{selectedChannel.name}
+                  </h3>
+                  <p className="mt-3 text-sm leading-7 text-slate-400">
+                    Este es el inicio del canal. Sé el primero en escribir y arranca la
+                    conversación.
+                  </p>
+                </div>
               </div>
             ) : (
-              <div className="grid gap-3">
-                {messages.map((message) => {
+              <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 pb-2 sm:gap-2.5">
+                {messages.map((message, index) => {
+                  const previous = messages[index - 1]
+                  const showDayDivider =
+                    !previous || !isSameCalendarDay(previous.createdAt, message.createdAt)
                   const isMine = message.username === currentUser.username
                   const member = membersByUsername.get(message.username?.toLowerCase())
                   const messageUser = isMine
@@ -1227,28 +1393,61 @@ function ServerPage({
                       }
 
                   return (
-                    <div
-                      key={message._id ?? message.id}
-                      className={`flex w-full items-end gap-2 ${isMine ? 'flex-row-reverse' : ''}`}
-                    >
-                      <UserAvatar
-                        user={messageUser}
-                        className="size-8 shrink-0 sm:size-9"
-                        textClassName="text-xs"
-                      />
-                      <article
-                        className={`max-w-[85%] rounded-xl px-3 py-2.5 shadow-sm sm:max-w-[min(75%,42rem)] sm:px-4 sm:py-3 ${isMine ? 'bg-teal-700 text-white' : 'bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100'}`}
-                      >
-                        <div className="mb-1 flex items-center justify-between gap-3">
-                          <strong className={`text-sm ${isMine ? 'text-teal-50' : 'text-teal-700 dark:text-teal-300'}`}>
-                            {message.username}
-                          </strong>
-                          <time className={`text-xs ${isMine ? 'text-teal-50' : 'text-slate-400'}`}>
-                            {formatTime(message.createdAt)}
-                          </time>
+                    <div key={message._id ?? message.id}>
+                      {showDayDivider ? (
+                        <div className="my-3 flex items-center gap-3 px-1 sm:my-4">
+                          <div className="h-px flex-1 bg-teal-400/15" />
+                          <span className="gamer-chip shrink-0 text-[9px] text-slate-500">
+                            {formatDayLabel(message.createdAt)}
+                          </span>
+                          <div className="h-px flex-1 bg-teal-400/15" />
                         </div>
-                        <p className="break-words">{message.content}</p>
-                      </article>
+                      ) : null}
+
+                      <div
+                        className={`flex w-full min-w-0 items-end gap-2 ${
+                          isMine ? 'flex-row-reverse' : ''
+                        }`}
+                      >
+                        <UserAvatar
+                          user={messageUser}
+                          className="size-8 shrink-0 sm:size-9"
+                          textClassName="text-xs"
+                        />
+                        <div
+                          className={`min-w-0 max-w-[min(85%,28rem)] sm:max-w-[min(75%,42rem)] ${
+                            isMine ? 'ml-auto' : 'mr-auto'
+                          }`}
+                        >
+                          <article
+                            className={`max-w-full overflow-hidden rounded-2xl px-3 py-2.5 shadow-sm sm:px-3.5 ${
+                              isMine
+                                ? 'rounded-br-md bg-[#0f3d2e] text-white ring-1 ring-[#57f287]/25'
+                                : 'rounded-bl-md bg-[#111827] text-slate-100 ring-1 ring-white/10'
+                            }`}
+                          >
+                            <p
+                              className={`mb-1 truncate text-xs font-bold ${
+                                isMine ? 'text-[#57f287]' : 'text-teal-300'
+                              }`}
+                            >
+                              {isMine ? 'Tú' : message.username}
+                            </p>
+                            <p className="max-w-full whitespace-pre-wrap break-words text-[15px] leading-6 text-white [overflow-wrap:anywhere]">
+                              {message.content}
+                            </p>
+                            <div
+                              className={`mt-1.5 flex items-center justify-end ${
+                                isMine ? 'text-white/70' : 'text-slate-500'
+                              }`}
+                            >
+                              <time className="shrink-0 text-[11px] tabular-nums leading-none">
+                                {formatTime(message.createdAt)}
+                              </time>
+                            </div>
+                          </article>
+                        </div>
+                      </div>
                     </div>
                   )
                 })}
@@ -1256,29 +1455,40 @@ function ServerPage({
             )}
           </div>
 
-          <div className="safe-pb shrink-0 border-t border-slate-200 bg-white px-3 pb-3 pt-1.5 dark:border-white/10 dark:bg-slate-950 sm:px-4 sm:pb-4 sm:pt-2">
+          <div className="safe-pb relative z-10 shrink-0 border-t border-teal-400/15 bg-[#0a1220]/95 px-3 pb-3 pt-2 backdrop-blur-sm sm:px-4 sm:pb-4">
             <p
-              className="h-6 truncate px-1 text-sm font-medium text-slate-500 dark:text-slate-400"
+              className="mb-1.5 h-5 truncate px-1 text-xs font-medium text-[#57f287]/80"
               aria-live="polite"
             >
-              {typingMessage}
+              {typingMessage || '\u00A0'}
             </p>
-            <form className="flex gap-2 sm:gap-3" onSubmit={handleSendMessage}>
+            <form
+              className="flex items-end gap-2 rounded-2xl border border-white/10 bg-[#111827] p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition focus-within:border-[#57f287]/40 focus-within:ring-4 focus-within:ring-[#57f287]/10 sm:gap-3 sm:p-2.5"
+              onSubmit={handleSendMessage}
+            >
+              <span className="mb-2.5 hidden size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-slate-500 sm:grid">
+                <Hash size={16} />
+              </span>
               <input
-                className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-base outline-none transition focus:border-teal-500 focus:ring-4 focus:ring-teal-100 dark:border-white/10 dark:bg-slate-800 dark:text-white dark:focus:ring-teal-900 sm:min-h-12 sm:px-4"
+                className="min-h-10 min-w-0 flex-1 bg-transparent px-1 text-base text-white outline-none placeholder:text-slate-500 sm:min-h-11 sm:px-2"
                 type="text"
-                placeholder={selectedChannel ? `Mensaje #${selectedChannel.name}` : 'Selecciona un canal'}
+                placeholder={
+                  selectedChannel
+                    ? `Mensaje #${selectedChannel.name}`
+                    : 'Selecciona un canal'
+                }
                 value={messageText}
                 onChange={handleMessageChange}
                 disabled={!selectedChannel}
               />
               <button
                 type="submit"
-                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-700 px-3.5 font-bold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-slate-700 sm:min-h-12 sm:px-5"
+                className="gamer-btn inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#57f287] text-slate-950 transition hover:bg-[#7af5a0] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400 sm:size-11"
                 disabled={!selectedChannel || !messageText.trim()}
+                aria-label="Enviar mensaje"
+                title="Enviar"
               >
                 <Send size={18} />
-                <span className="max-sm:hidden">Enviar</span>
               </button>
             </form>
           </div>

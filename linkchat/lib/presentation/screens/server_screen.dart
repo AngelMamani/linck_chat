@@ -639,38 +639,73 @@ class _ServerScreenState extends State<ServerScreen> {
                                   : Alignment.centerLeft,
                               child: Container(
                                 margin: const EdgeInsets.only(bottom: 10),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
-                                ),
+                                padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
                                 constraints: BoxConstraints(
                                   maxWidth:
                                       MediaQuery.of(context).size.width * 0.78,
                                 ),
                                 decoration: BoxDecoration(
                                   color: mine
-                                      ? context.bubbleMine
+                                      ? const Color(0xFF0F3D2E)
                                       : context.bubbleOther,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border:
-                                      Border.all(color: context.bubbleBorder),
+                                  borderRadius: BorderRadius.only(
+                                    topLeft: const Radius.circular(16),
+                                    topRight: const Radius.circular(16),
+                                    bottomLeft:
+                                        Radius.circular(mine ? 16 : 4),
+                                    bottomRight:
+                                        Radius.circular(mine ? 4 : 16),
+                                  ),
+                                  border: Border.all(
+                                    color: mine
+                                        ? const Color(0xFF57F287)
+                                            .withValues(alpha: 0.25)
+                                        : context.bubbleBorder,
+                                  ),
                                 ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      msg.username,
+                                      mine ? "Tú" : msg.username,
                                       style: TextStyle(
                                         fontWeight: FontWeight.w700,
                                         fontSize: 12,
-                                        color: context.colors.primary,
+                                        color: mine
+                                            ? const Color(0xFF57F287)
+                                            : context.colors.primary,
                                       ),
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
                                       msg.content,
                                       style: TextStyle(
-                                        color: context.colors.onSurface,
+                                        color: mine
+                                            ? Colors.white
+                                            : context.colors.onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: Text(
+                                        () {
+                                          final date = msg.createdAt?.toLocal();
+                                          if (date == null) return "";
+                                          final h = date.hour
+                                              .toString()
+                                              .padLeft(2, "0");
+                                          final m = date.minute
+                                              .toString()
+                                              .padLeft(2, "0");
+                                          return "$h:$m";
+                                        }(),
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: mine
+                                              ? Colors.white70
+                                              : context.mutedText,
+                                        ),
                                       ),
                                     ),
                                   ],

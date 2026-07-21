@@ -57,6 +57,8 @@ export class ChimeMeetingManager {
     this.firestoreUnsubscriber = null
     this.firestoreParticipantsByAttendeeId = new Map()
     this.firestoreParticipantsByUserId = new Map()
+    this.speakingTimeouts = new Map()
+    this.presenceHeartbeatId = null
   }
 
   getLocalAttendeeId() {
@@ -114,11 +116,13 @@ export class ChimeMeetingManager {
 
   enrichParticipantProfile(attendeeId, patch = {}) {
     const normalizedAttendeeId = this.normalizeAttendeeId(attendeeId)
-    const firestoreProfile =
-      this.firestoreParticipantsByAttendeeId.get(normalizedAttendeeId) ??
-      this.firestoreParticipantsByUserId.get(String(patch.userId ?? ''))
+    const firestoreProfile = this.resolveFirestoreProfile(normalizedAttendeeId, patch)
 
     const videoState = this.resolveVideoState(patch, firestoreProfile)
+    const avatarUrl =
+      firestoreProfile?.avatarUrl ||
+      patch.avatarUrl ||
+      null
 
     return {
       attendeeId: normalizedAttendeeId,
@@ -143,9 +147,10 @@ export class ChimeMeetingManager {
         ).trim()
         return value || "Participante"
       })(),
-      avatarUrl: firestoreProfile?.avatarUrl ?? patch.avatarUrl ?? null,
+      avatarUrl,
       isMuted: patch.isMuted ?? firestoreProfile?.isMuted ?? false,
       isDeafened: patch.isDeafened ?? firestoreProfile?.isDeafened ?? false,
+      isSpeaking: Boolean(patch.isSpeaking),
       isVideoEnabled: videoState.isVideoEnabled,
       tileId: videoState.tileId,
       chimeVideoOff: Boolean(patch.chimeVideoOff),
@@ -158,12 +163,42 @@ export class ChimeMeetingManager {
     }
   }
 
+  resolveFirestoreProfile(attendeeId, patch = {}) {
+    const byAttendee = this.firestoreParticipantsByAttendeeId.get(
+      this.normalizeAttendeeId(attendeeId),
+    )
+    if (byAttendee) return byAttendee
+
+    const userId = patch.userId != null ? String(patch.userId) : ''
+    if (userId) {
+      const byUserId = this.firestoreParticipantsByUserId.get(userId)
+      if (byUserId) return byUserId
+    }
+
+    const username = String(patch.username || patch.name || '')
+      .trim()
+      .replace(/^@/, '')
+      .toLowerCase()
+
+    if (!username) return null
+
+    for (const profile of this.firestoreParticipantsByUserId.values()) {
+      const profileUsername = String(profile.username || profile.name || '')
+        .trim()
+        .replace(/^@/, '')
+        .toLowerCase()
+      if (profileUsername && profileUsername === username) {
+        return profile
+      }
+    }
+
+    return null
+  }
+
   mergeParticipantsWithFirestore() {
     this.participants.forEach((participant, attendeeId) => {
       const normalizedAttendeeId = this.normalizeAttendeeId(attendeeId)
-      const firestoreProfile =
-        this.firestoreParticipantsByAttendeeId.get(normalizedAttendeeId) ??
-        this.firestoreParticipantsByUserId.get(String(participant.userId))
+      const firestoreProfile = this.resolveFirestoreProfile(normalizedAttendeeId, participant)
 
       const patch = { ...participant }
 
@@ -213,6 +248,32 @@ export class ChimeMeetingManager {
       },
       () => {},
     )
+  }
+
+  startPresenceHeartbeat() {
+    this.stopPresenceHeartbeat()
+
+    const beat = () => {
+      if (!this.isActive || !this.currentUser?.id) return
+
+      this.voicePresenceRepository
+        .heartbeatParticipant({
+          serverId: this.serverId,
+          channelId: this.channelId,
+          userId: this.currentUser.id,
+        })
+        .catch(() => {})
+    }
+
+    beat()
+    this.presenceHeartbeatId = window.setInterval(beat, 15_000)
+  }
+
+  stopPresenceHeartbeat() {
+    if (this.presenceHeartbeatId != null) {
+      window.clearInterval(this.presenceHeartbeatId)
+      this.presenceHeartbeatId = null
+    }
   }
 
   ensureConnected() {
@@ -448,10 +509,79 @@ export class ChimeMeetingManager {
 
     if (audioInputs[0]?.deviceId) {
       await this.audioVideo.startAudioInput(audioInputs[0].deviceId)
+      this.selectedAudioInputId = audioInputs[0].deviceId
     }
 
     if (audioOutputs[0]?.deviceId) {
       await this.audioVideo.chooseAudioOutput(audioOutputs[0].deviceId)
+      this.selectedAudioOutputId = audioOutputs[0].deviceId
+    }
+  }
+
+  async listMediaDevices() {
+    if (!this.audioVideo) {
+      return { audioInputs: [], audioOutputs: [], videoInputs: [] }
+    }
+
+    const [audioInputs, audioOutputs, videoInputs] = await Promise.all([
+      this.audioVideo.listAudioInputDevices(),
+      this.audioVideo.listAudioOutputDevices(),
+      this.audioVideo.listVideoInputDevices(),
+    ])
+
+    return {
+      audioInputs: audioInputs ?? [],
+      audioOutputs: audioOutputs ?? [],
+      videoInputs: videoInputs ?? [],
+      selectedAudioInputId: this.selectedAudioInputId ?? audioInputs[0]?.deviceId ?? '',
+      selectedAudioOutputId: this.selectedAudioOutputId ?? audioOutputs[0]?.deviceId ?? '',
+      selectedVideoInputId: this.selectedVideoInputId ?? videoInputs[0]?.deviceId ?? '',
+    }
+  }
+
+  async switchAudioInput(deviceId) {
+    this.ensureConnected()
+    if (!deviceId) return
+    await this.audioVideo.startAudioInput(deviceId)
+    this.selectedAudioInputId = deviceId
+  }
+
+  async switchAudioOutput(deviceId) {
+    this.ensureConnected()
+    if (!deviceId) return
+    await this.audioVideo.chooseAudioOutput(deviceId)
+    this.selectedAudioOutputId = deviceId
+  }
+
+  async switchVideoInput(deviceId) {
+    this.ensureConnected()
+    if (!deviceId) return
+
+    this.selectedVideoInputId = deviceId
+
+    if (!this.isVideoEnabled) {
+      return
+    }
+
+    const localAttendeeId = this.getLocalAttendeeId()
+    const { width, height } = await this.resolveCameraQuality(deviceId)
+
+    if (typeof this.audioVideo.chooseVideoInputQuality === 'function') {
+      this.audioVideo.chooseVideoInputQuality(width, height, 15)
+    }
+
+    await this.audioVideo.stopVideoInput().catch(() => {})
+    await this.audioVideo.startVideoInput(deviceId)
+    const tileId = this.audioVideo.startLocalVideoTile()
+
+    if (localAttendeeId) {
+      this.upsertParticipant(localAttendeeId, {
+        isVideoEnabled: true,
+        tileId,
+        isLocal: true,
+        chimeVideoOff: false,
+      })
+      this.scheduleVideoBind(localAttendeeId, tileId)
     }
   }
 
@@ -539,6 +669,86 @@ export class ChimeMeetingManager {
     }
   }
 
+  clearSpeakingTimeout(attendeeId) {
+    const normalizedAttendeeId = this.normalizeAttendeeId(attendeeId)
+    if (!normalizedAttendeeId) return
+
+    const timeoutId = this.speakingTimeouts.get(normalizedAttendeeId)
+    if (timeoutId) {
+      window.clearTimeout(timeoutId)
+      this.speakingTimeouts.delete(normalizedAttendeeId)
+    }
+  }
+
+  scheduleSpeakingTimeout(attendeeId) {
+    const normalizedAttendeeId = this.normalizeAttendeeId(attendeeId)
+    if (!normalizedAttendeeId) return
+
+    this.clearSpeakingTimeout(normalizedAttendeeId)
+
+    const timeoutId = window.setTimeout(() => {
+      this.speakingTimeouts.delete(normalizedAttendeeId)
+      const current = this.participants.get(normalizedAttendeeId)
+      if (!current?.isSpeaking) return
+      this.upsertParticipant(normalizedAttendeeId, { isSpeaking: false })
+    }, 700)
+
+    this.speakingTimeouts.set(normalizedAttendeeId, timeoutId)
+  }
+
+  applyVolumeIndicator(attendeeId, volume, muted) {
+    const normalizedAttendeeId = this.normalizeAttendeeId(attendeeId)
+    if (!normalizedAttendeeId || this.isContentAttendeeId(normalizedAttendeeId)) {
+      return
+    }
+
+    const isLocal = String(normalizedAttendeeId) === String(this.getLocalAttendeeId())
+    const isHardMuted = isLocal
+      ? this.isMuted || this.isDeafened
+      : muted == null
+        ? Boolean(this.participants.get(normalizedAttendeeId)?.isMuted)
+        : Boolean(muted)
+
+    const isSpeaking =
+      !isHardMuted && typeof volume === 'number' && volume >= 0.05
+
+    // Asegura que el participante local exista antes de aplicar speaking.
+    if (!this.participants.has(normalizedAttendeeId) && isLocal) {
+      this.upsertParticipant(normalizedAttendeeId, {
+        userId: String(this.currentUser.id),
+        username: this.resolveAccountUsername(),
+        name: this.resolveAccountUsername(),
+        isLocal: true,
+        isMuted: this.isMuted,
+        isDeafened: this.isDeafened,
+      })
+    }
+
+    const patch = { isSpeaking }
+
+    if (!isLocal && muted != null) {
+      patch.isMuted = Boolean(muted)
+    }
+
+    const current = this.participants.get(normalizedAttendeeId)
+    if (
+      current &&
+      current.isSpeaking === isSpeaking &&
+      (patch.isMuted === undefined || current.isMuted === patch.isMuted)
+    ) {
+      if (isSpeaking) this.scheduleSpeakingTimeout(normalizedAttendeeId)
+      return
+    }
+
+    this.upsertParticipant(normalizedAttendeeId, patch)
+
+    if (isSpeaking) {
+      this.scheduleSpeakingTimeout(normalizedAttendeeId)
+    } else {
+      this.clearSpeakingTimeout(normalizedAttendeeId)
+    }
+  }
+
   subscribeToPresence() {
     const localAttendeeId = this.getLocalAttendeeId()
 
@@ -562,25 +772,23 @@ export class ChimeMeetingManager {
             isLocal: false,
             userId: parsed.userId || firestoreByUser?.userId || undefined,
             username: username || undefined,
-            name: username || undefined,
+            name: username || firestoreByUser?.name || undefined,
+            avatarUrl: firestoreByUser?.avatarUrl || undefined,
+            isSpeaking: false,
           })
         }
 
         this.audioVideo.realtimeSubscribeToVolumeIndicator(
           attendeeId,
           (updatedAttendeeId, volume, muted) => {
-            if (String(updatedAttendeeId) === String(localAttendeeId)) {
-              return
-            }
-
-            this.upsertParticipant(updatedAttendeeId, {
-              isMuted: Boolean(muted),
-            })
+            this.applyVolumeIndicator(updatedAttendeeId, volume, muted)
           },
         )
 
         return
       }
+
+      this.clearSpeakingTimeout(attendeeId)
 
       if (String(attendeeId) !== String(localAttendeeId)) {
         this.removeParticipant(attendeeId)
@@ -638,6 +846,7 @@ export class ChimeMeetingManager {
       })
 
     this.subscribeFirestoreRoster()
+    this.startPresenceHeartbeat()
 
     await this.configureAudioDevices()
 
@@ -669,6 +878,7 @@ export class ChimeMeetingManager {
         data: {
           username: attendeeName,
           name: this.currentUser.name ?? attendeeName,
+          avatarUrl: this.currentUser.avatarUrl ?? null,
           chimeAttendeeId: localAttendeeId,
           isMuted: this.isMuted,
           isDeafened: this.isDeafened,
@@ -684,6 +894,16 @@ export class ChimeMeetingManager {
       })
 
     this.audioVideo.start()
+
+    const localIdAfterStart = this.getLocalAttendeeId()
+    if (localIdAfterStart && this.audioVideo.realtimeSubscribeToVolumeIndicator) {
+      this.audioVideo.realtimeSubscribeToVolumeIndicator(
+        localIdAfterStart,
+        (updatedAttendeeId, volume, muted) => {
+          this.applyVolumeIndicator(updatedAttendeeId, volume, muted)
+        },
+      )
+    }
 
     window.setTimeout(() => {
       this.syncAllVideoTiles()
@@ -707,6 +927,7 @@ export class ChimeMeetingManager {
   async performLeave() {
     this.isActive = false
     this.isConnected = false
+    this.stopPresenceHeartbeat()
 
     if (this.audioVideo) {
       try {
@@ -736,6 +957,8 @@ export class ChimeMeetingManager {
     this.firestoreUnsubscriber = null
     this.firestoreParticipantsByAttendeeId.clear()
     this.firestoreParticipantsByUserId.clear()
+    this.speakingTimeouts.forEach((timeoutId) => window.clearTimeout(timeoutId))
+    this.speakingTimeouts.clear()
     this.videoElements.clear()
     this.contentVideoElements.clear()
     this.participants.clear()
@@ -809,7 +1032,17 @@ export class ChimeMeetingManager {
       throw new Error('No se detectó ninguna cámara.')
     }
 
-    await this.audioVideo.startVideoInput(videoInputs[0].deviceId)
+    const preferredDeviceId = this.selectedVideoInputId
+    const preferredExists = videoInputs.some((device) => device.deviceId === preferredDeviceId)
+    const deviceId = preferredExists ? preferredDeviceId : videoInputs[0].deviceId
+    this.selectedVideoInputId = deviceId
+    const { width, height } = await this.resolveCameraQuality(deviceId)
+
+    if (typeof this.audioVideo.chooseVideoInputQuality === 'function') {
+      this.audioVideo.chooseVideoInputQuality(width, height, 15)
+    }
+
+    await this.audioVideo.startVideoInput(deviceId)
     const tileId = this.audioVideo.startLocalVideoTile()
     this.isVideoEnabled = true
 
@@ -829,6 +1062,46 @@ export class ChimeMeetingManager {
     }, 300)
 
     return tileId
+  }
+
+  async resolveCameraQuality(deviceId) {
+    const fallback = { width: 1280, height: 720 }
+
+    if (!navigator?.mediaDevices?.getUserMedia) {
+      return fallback
+    }
+
+    let probeStream = null
+
+    try {
+      probeStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          deviceId: { exact: deviceId },
+          width: { ideal: 1920 },
+          height: { ideal: 1920 },
+        },
+      })
+
+      const track = probeStream.getVideoTracks()[0]
+      const settings = track?.getSettings?.() ?? {}
+      const rawWidth = Number(settings.width) || fallback.width
+      const rawHeight = Number(settings.height) || fallback.height
+      const maxLongEdge = 1280
+      const longEdge = Math.max(rawWidth, rawHeight)
+      const scale = longEdge > maxLongEdge ? maxLongEdge / longEdge : 1
+
+      return {
+        width: Math.max(2, Math.round((rawWidth * scale) / 2) * 2),
+        height: Math.max(2, Math.round((rawHeight * scale) / 2) * 2),
+      }
+    } catch {
+      return fallback
+    } finally {
+      if (probeStream) {
+        probeStream.getTracks().forEach((track) => track.stop())
+      }
+    }
   }
 
   async toggleMute() {
@@ -854,6 +1127,7 @@ export class ChimeMeetingManager {
       this.upsertParticipant(localAttendeeId, {
         isMuted: this.isMuted,
         isDeafened: this.isDeafened,
+        ...(this.isMuted || this.isDeafened ? { isSpeaking: false } : {}),
       })
     }
 
@@ -883,6 +1157,7 @@ export class ChimeMeetingManager {
       this.upsertParticipant(deafenAttendeeId, {
         isMuted: this.isMuted,
         isDeafened: this.isDeafened,
+        ...(this.isMuted || this.isDeafened ? { isSpeaking: false } : {}),
       })
     }
 

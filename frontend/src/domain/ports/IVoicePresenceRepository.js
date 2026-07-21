@@ -26,4 +26,12 @@ export class IVoicePresenceRepository {
   async updateParticipant(_input) {
     throw new Error("IVoicePresenceRepository.updateParticipant no implementado.");
   }
+
+  async heartbeatParticipant(_input) {
+    throw new Error("IVoicePresenceRepository.heartbeatParticipant no implementado.");
+  }
+
+  async pruneStaleParticipants(_input) {
+    throw new Error("IVoicePresenceRepository.pruneStaleParticipants no implementado.");
+  }
 }

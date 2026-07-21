@@ -353,7 +353,7 @@ function App() {
         currentUser={currentUser}
         onBack={() => navigate("/app")}
         onLogout={handleLogout}
-        onProfileSaved={handleProfileSaved}
+        onSaved={handleProfileSaved}
       />
     );
   }
@@ -362,7 +362,7 @@ function App() {
     return (
       <DirectMessagesPage
         currentUser={currentUser}
-        initialPeer={dmTargetUser}
+        initialTargetUser={dmTargetUser}
         servers={userServers}
         onBack={handleCloseDirectMessages}
         onLogout={handleLogout}

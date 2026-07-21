@@ -5,16 +5,25 @@ function AppLogo({
   imageClassName = '',
   labelClassName = '',
   showLabel = false,
+  framed = true,
 }) {
   return (
     <span className={`inline-flex items-center gap-3 ${className}`}>
-      <span className="grid shrink-0 place-items-center overflow-hidden rounded-lg bg-white shadow-lg shadow-teal-950/20">
+      {framed ? (
+        <span className="grid shrink-0 place-items-center overflow-hidden rounded-lg bg-white shadow-lg shadow-teal-950/20">
+          <img
+            src={logoImage}
+            alt="LinkChat"
+            className={`size-12 object-contain ${imageClassName}`}
+          />
+        </span>
+      ) : (
         <img
           src={logoImage}
           alt="LinkChat"
-          className={`size-12 object-contain ${imageClassName}`}
+          className={`shrink-0 object-contain ${imageClassName}`}
         />
-      </span>
+      )}
       {showLabel ? (
         <span className={`font-bold tracking-normal ${labelClassName}`}>
           LinkChat

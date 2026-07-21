@@ -52,6 +52,7 @@ class VoiceSessionController extends ChangeNotifier {
   List<VoiceParticipant> participants = [];
 
   StreamSubscription<List<VoiceParticipant>>? _participantsSub;
+  Timer? _presenceHeartbeat;
   Completer<void>? _readyCompleter;
 
   void _bindSystemPip() {
@@ -305,6 +306,7 @@ class VoiceSessionController extends ChangeNotifier {
           data: {
             "username": username,
             "name": user.name.trim().isNotEmpty ? user.name.trim() : username,
+            "avatarUrl": user.avatarUrl,
             "chimeAttendeeId": chimeAttendeeId,
           },
         );
@@ -322,6 +324,12 @@ class VoiceSessionController extends ChangeNotifier {
       ];
       notifyListeners();
       _pushParticipantsToWebView();
+
+      _startPresenceHeartbeat(
+        serverId: serverId,
+        channelId: channel.id,
+        userId: user.id,
+      );
 
       _participantsSub?.cancel();
       _participantsSub = presenceRepository
@@ -588,10 +596,42 @@ class VoiceSessionController extends ChangeNotifier {
     }
   }
 
+  void _startPresenceHeartbeat({
+    required String serverId,
+    required String channelId,
+    required String userId,
+  }) {
+    _stopPresenceHeartbeat();
+
+    Future<void> beat() async {
+      try {
+        await presenceRepository.heartbeatParticipant(
+          serverId: serverId,
+          channelId: channelId,
+          userId: userId,
+        );
+      } catch (_) {}
+    }
+
+    // ignore: discarded_futures
+    beat();
+    _presenceHeartbeat = Timer.periodic(const Duration(seconds: 15), (_) {
+      // ignore: discarded_futures
+      beat();
+    });
+  }
+
+  void _stopPresenceHeartbeat() {
+    _presenceHeartbeat?.cancel();
+    _presenceHeartbeat = null;
+  }
+
   Future<void> leave() async {
     final serverId = activeServerId;
     final channelId = activeChannelId;
     final userId = _localUserId;
+
+    _stopPresenceHeartbeat();
 
     try {
       await NativeScreenShare.instance.stop();
@@ -637,6 +677,7 @@ class VoiceSessionController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _stopPresenceHeartbeat();
     _participantsSub?.cancel();
     super.dispose();
   }

@@ -3,6 +3,7 @@ import "package:provider/provider.dart";
 
 import "../../domain/entities/direct_message.dart";
 import "../../domain/errors/app_exception.dart";
+import "../../infrastructure/config/media_url.dart";
 import "../composition/app_container.dart";
 import "../state/session_controller.dart";
 import "../theme/app_theme.dart";
@@ -35,16 +36,26 @@ class _DirectMessagesScreenState extends State<DirectMessagesScreen> {
         conversations = conversations
             .map(
               (c) => c.id == conversationId
-                  ? DirectConversation(
-                      id: c.id,
-                      peer: c.peer,
-                      lastMessagePreview: c.lastMessagePreview,
-                      lastMessageAt: c.lastMessageAt,
-                      unreadCount: unread,
-                    )
+                  ? c.copyWith(unreadCount: unread)
                   : c,
             )
             .toList();
+      });
+    });
+    socket.onDmStatusUpdate((update) {
+      if (!mounted) return;
+      final conversationId = (update["conversationId"] ?? "").toString();
+      final nextStatus = (update["status"] ?? "").toString();
+      if (conversationId.isEmpty || nextStatus.isEmpty) return;
+
+      setState(() {
+        conversations = conversations.map((c) {
+          if (c.id != conversationId) return c;
+          final current = statusRank[c.lastMessageStatus ?? "sent"] ?? 0;
+          final next = statusRank[nextStatus] ?? 0;
+          if (next <= current) return c;
+          return c.copyWith(lastMessageStatus: nextStatus);
+        }).toList();
       });
     });
   }
@@ -55,7 +66,8 @@ class _DirectMessagesScreenState extends State<DirectMessagesScreen> {
       error = null;
     });
     try {
-      final list = await AppContainer.instance.directMessageRepository.listConversations();
+      final list =
+          await AppContainer.instance.directMessageRepository.listConversations();
       if (!mounted) return;
       setState(() => conversations = list);
     } on AppException catch (e) {
@@ -79,8 +91,14 @@ class _DirectMessagesScreenState extends State<DirectMessagesScreen> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Cancelar")),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text("Abrir")),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text("Cancelar"),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Abrir"),
+          ),
         ],
       ),
     );
@@ -106,6 +124,7 @@ class _DirectMessagesScreenState extends State<DirectMessagesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final me = context.watch<SessionController>().user;
     if (loading) return const Center(child: CircularProgressIndicator());
 
     return Scaffold(
@@ -118,7 +137,7 @@ class _DirectMessagesScreenState extends State<DirectMessagesScreen> {
         child: conversations.isEmpty
             ? ListView(
                 children: [
-                      if (error != null)
+                  if (error != null)
                     Padding(
                       padding: const EdgeInsets.all(16),
                       child: Text(error!, style: TextStyle(color: context.bannerErrorFg)),
@@ -136,18 +155,46 @@ class _DirectMessagesScreenState extends State<DirectMessagesScreen> {
                 itemCount: conversations.length,
                 itemBuilder: (context, index) {
                   final c = conversations[index];
+                  final avatar = resolveMediaUrl(c.peer.avatarUrl);
+                  final lastIsMine =
+                      me != null && c.lastSenderId != null && c.lastSenderId == me.id;
+
                   return ListTile(
                     leading: CircleAvatar(
-                      backgroundColor: context.colors.primary.withValues(alpha: 0.18),
-                      child: Text(
-                        c.peer.username.isNotEmpty
-                            ? c.peer.username[0].toUpperCase()
-                            : "?",
-                        style: TextStyle(color: context.colors.primary),
-                      ),
+                      backgroundColor:
+                          context.colors.primary.withValues(alpha: 0.18),
+                      backgroundImage:
+                          avatar != null ? NetworkImage(avatar) : null,
+                      child: avatar == null
+                          ? Text(
+                              c.peer.username.isNotEmpty
+                                  ? c.peer.username[0].toUpperCase()
+                                  : "?",
+                              style: TextStyle(color: context.colors.primary),
+                            )
+                          : null,
                     ),
-                    title: Text(c.peer.name.isNotEmpty ? c.peer.name : c.peer.username),
-                    subtitle: Text(c.lastMessagePreview ?? "@${c.peer.username}"),
+                    title: Text(
+                      c.peer.name.isNotEmpty ? c.peer.name : c.peer.username,
+                    ),
+                    subtitle: Row(
+                      children: [
+                        if (lastIsMine) ...[
+                          MessageStatusTicks(
+                            status: c.lastMessageStatus ?? "sent",
+                            compact: true,
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        Expanded(
+                          child: Text(
+                            c.lastMessagePreview ?? "@${c.peer.username}",
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
                     trailing: c.unreadCount > 0
                         ? CircleAvatar(
                             radius: 12,
@@ -173,6 +220,39 @@ class _DirectMessagesScreenState extends State<DirectMessagesScreen> {
                 },
               ),
       ),
+    );
+  }
+}
+
+class MessageStatusTicks extends StatelessWidget {
+  const MessageStatusTicks({
+    super.key,
+    required this.status,
+    this.compact = false,
+    this.onDark = false,
+  });
+
+  final String status;
+  final bool compact;
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = compact ? 14.0 : 16.0;
+    if (status == "seen") {
+      return Icon(Icons.done_all, size: size, color: const Color(0xFF57F287));
+    }
+    if (status == "delivered") {
+      return Icon(
+        Icons.done_all,
+        size: size,
+        color: onDark ? Colors.white70 : context.mutedText,
+      );
+    }
+    return Icon(
+      Icons.done,
+      size: size,
+      color: onDark ? Colors.white54 : context.mutedText,
     );
   }
 }
@@ -228,10 +308,24 @@ class _DmThreadScreenState extends State<DmThreadScreen> {
         if (!mounted) return;
         if (message.conversationId != widget.conversation.id) return;
         setState(() {
-          if (messages.any((m) => m.id == message.id)) return;
+          final index = messages.indexWhere((m) => m.id == message.id);
+          if (index >= 0) {
+            messages = [...messages]..[index] = message;
+            return;
+          }
           messages = [...messages, message];
         });
         _scrollToEnd();
+      });
+      socket.onDmStatusUpdate((update) {
+        if (!mounted) return;
+        final id = (update["id"] ?? update["_id"] ?? "").toString();
+        if (id.isEmpty) return;
+        setState(() {
+          messages = messages
+              .map((m) => m.id == id ? m.applyStatusUpdate(update) : m)
+              .toList();
+        });
       });
 
       if (!mounted) return;
@@ -262,14 +356,46 @@ class _DmThreadScreenState extends State<DmThreadScreen> {
     messageCtrl.clear();
   }
 
+  String _formatTime(DateTime? date) {
+    if (date == null) return "";
+    final local = date.toLocal();
+    final h = local.hour.toString().padLeft(2, "0");
+    final m = local.minute.toString().padLeft(2, "0");
+    return "$h:$m";
+  }
+
   @override
   Widget build(BuildContext context) {
     final me = context.watch<SessionController>().user;
     final peer = widget.conversation.peer;
+    final peerAvatar = resolveMediaUrl(peer.avatarUrl);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(peer.name.isNotEmpty ? peer.name : peer.username),
+        title: Row(
+          children: [
+            CircleAvatar(
+              radius: 16,
+              backgroundColor: context.colors.primary.withValues(alpha: 0.18),
+              backgroundImage:
+                  peerAvatar != null ? NetworkImage(peerAvatar) : null,
+              child: peerAvatar == null
+                  ? Text(
+                      peer.username.isNotEmpty
+                          ? peer.username[0].toUpperCase()
+                          : "?",
+                    )
+                  : null,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                peer.name.isNotEmpty ? peer.name : peer.username,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator())
@@ -296,18 +422,64 @@ class _DmThreadScreenState extends State<DmThreadScreen> {
                       }
                       final mine = me != null && msg.senderId == me.id;
                       return Align(
-                        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                        alignment:
+                            mine ? Alignment.centerRight : Alignment.centerLeft,
                         child: Container(
-                          margin: const EdgeInsets.only(bottom: 10),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: mine ? context.bubbleMine : context.bubbleOther,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: context.bubbleBorder),
+                          constraints: BoxConstraints(
+                            maxWidth: MediaQuery.of(context).size.width * 0.78,
                           ),
-                          child: Text(
-                            msg.content,
-                            style: TextStyle(color: context.colors.onSurface),
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                          decoration: BoxDecoration(
+                            color: mine
+                                ? const Color(0xFF0F3D2E)
+                                : context.bubbleOther,
+                            borderRadius: BorderRadius.only(
+                              topLeft: const Radius.circular(16),
+                              topRight: const Radius.circular(16),
+                              bottomLeft: Radius.circular(mine ? 16 : 4),
+                              bottomRight: Radius.circular(mine ? 4 : 16),
+                            ),
+                            border: Border.all(
+                              color: mine
+                                  ? const Color(0xFF57F287).withValues(alpha: 0.25)
+                                  : context.bubbleBorder,
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                msg.content,
+                                style: TextStyle(
+                                  color: mine
+                                      ? Colors.white
+                                      : context.colors.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _formatTime(msg.createdAt),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: mine
+                                          ? Colors.white70
+                                          : context.mutedText,
+                                    ),
+                                  ),
+                                  if (mine) ...[
+                                    const SizedBox(width: 4),
+                                    MessageStatusTicks(
+                                      status: msg.status,
+                                      onDark: true,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ],
                           ),
                         ),
                       );
@@ -323,7 +495,9 @@ class _DmThreadScreenState extends State<DmThreadScreen> {
                         Expanded(
                           child: TextField(
                             controller: messageCtrl,
-                            decoration: const InputDecoration(hintText: "Escribe un mensaje"),
+                            decoration: const InputDecoration(
+                              hintText: "Escribe un mensaje",
+                            ),
                             onSubmitted: (_) => _send(),
                           ),
                         ),

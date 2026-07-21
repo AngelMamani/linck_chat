@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:provider/provider.dart";
 
 import "../../domain/entities/voice.dart";
+import "../../infrastructure/config/media_url.dart";
 import "../state/session_controller.dart";
 import "../state/voice_session_controller.dart";
 import "../theme/app_theme.dart";
@@ -79,15 +80,20 @@ class VoiceParticipantsStrip extends StatelessWidget {
                                     ? const Color(0xFF23A559)
                                         .withValues(alpha: 0.25)
                                     : const Color(0xFF2B2D31),
-                                child: Text(
-                                  initial,
-                                  style: TextStyle(
-                                    color: p.isLocal
-                                        ? const Color(0xFF23A559)
-                                        : const Color(0xFFF2F3F5),
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
+                                backgroundImage: resolveMediaUrl(p.avatarUrl) != null
+                                    ? NetworkImage(resolveMediaUrl(p.avatarUrl)!)
+                                    : null,
+                                child: resolveMediaUrl(p.avatarUrl) == null
+                                    ? Text(
+                                        initial,
+                                        style: TextStyle(
+                                          color: p.isLocal
+                                              ? const Color(0xFF23A559)
+                                              : const Color(0xFFF2F3F5),
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      )
+                                    : null,
                               ),
                               if (p.isMuted || p.isDeafened)
                                 Positioned(

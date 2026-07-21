@@ -34,14 +34,16 @@ export function useVoiceChannel({ serverId, channelId, currentUser }) {
   }
 
   useEffect(() => {
-    const handlePageHide = () => {
+    const leaveQuickly = () => {
       managerRef.current?.leave().catch(() => {});
     };
 
-    window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("pagehide", leaveQuickly);
+    window.addEventListener("beforeunload", leaveQuickly);
 
     return () => {
-      window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("pagehide", leaveQuickly);
+      window.removeEventListener("beforeunload", leaveQuickly);
       managerRef.current?.leave().catch(() => {});
       managerRef.current = null;
     };
@@ -166,6 +168,36 @@ export function useVoiceChannel({ serverId, channelId, currentUser }) {
     await managerRef.current.toggleScreenShare();
   }
 
+  async function listMediaDevices() {
+    if (!managerRef.current) {
+      return {
+        audioInputs: [],
+        audioOutputs: [],
+        videoInputs: [],
+        selectedAudioInputId: "",
+        selectedAudioOutputId: "",
+        selectedVideoInputId: "",
+      };
+    }
+
+    return managerRef.current.listMediaDevices();
+  }
+
+  async function switchAudioInput(deviceId) {
+    if (!managerRef.current) return;
+    await managerRef.current.switchAudioInput(deviceId);
+  }
+
+  async function switchAudioOutput(deviceId) {
+    if (!managerRef.current) return;
+    await managerRef.current.switchAudioOutput(deviceId);
+  }
+
+  async function switchVideoInput(deviceId) {
+    if (!managerRef.current) return;
+    await managerRef.current.switchVideoInput(deviceId);
+  }
+
   const registerVideoElement = useCallback((attendeeId, videoElement) => {
     managerRef.current?.registerVideoElement(attendeeId, videoElement);
   }, []);
@@ -198,6 +230,10 @@ export function useVoiceChannel({ serverId, channelId, currentUser }) {
     toggleDeafen,
     toggleVideo,
     toggleScreenShare,
+    listMediaDevices,
+    switchAudioInput,
+    switchAudioOutput,
+    switchVideoInput,
     registerVideoElement,
     unregisterVideoElement,
     registerContentVideoElement,

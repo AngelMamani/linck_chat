@@ -141,6 +141,14 @@ class ChatSocketService {
     });
   }
 
+  void onDmStatusUpdate(void Function(Map<String, dynamic> update) handler) {
+    _socket?.on("dm_status_update", (data) {
+      if (data is Map) {
+        handler(Map<String, dynamic>.from(data));
+      }
+    });
+  }
+
   void offAll() {
     final socket = _socket;
     if (socket == null) return;
@@ -148,5 +156,6 @@ class ChatSocketService {
     socket.off("typing_update");
     socket.off("receive_dm");
     socket.off("dm_unread_update");
+    socket.off("dm_status_update");
   }
 }

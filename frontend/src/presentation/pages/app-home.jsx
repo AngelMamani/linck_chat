@@ -7,11 +7,11 @@ import {
   Plus,
   Server,
   TicketPlus,
-  UsersRound,
 } from 'lucide-react'
 import AppShell from '../components/app-shell'
 import AppLogo from '../components/app-logo'
 import CreateServerModal from '../components/create-server-modal'
+import JoinServerModal from '../components/join-server-modal'
 import { getMyServersUseCase, joinServerUseCase } from '../composition/container.js'
 import { getServersUseCase } from '../composition/container.js'
 import ChatHome from './chat-home'
@@ -28,11 +28,11 @@ function getInitials(value = '') {
 
 function LoadingApp() {
   return (
-    <main className="grid min-h-screen place-items-center bg-slate-950 px-5 text-white">
+    <main className="app-gamer grid min-h-screen place-items-center bg-[#030712] px-5 text-white">
       <div className="text-center">
-        <AppLogo imageClassName="size-14" />
-        <LoaderCircle className="mx-auto mt-6 animate-spin text-teal-300" size={28} />
-        <p className="mt-3 text-sm text-slate-400">Preparando tu espacio…</p>
+        <AppLogo framed={false} imageClassName="header-logo size-14" />
+        <LoaderCircle className="mx-auto mt-6 animate-spin text-[#57f287]" size={28} />
+        <p className="mt-3 text-sm text-slate-400">Preparando tu sala…</p>
       </div>
     </main>
   )
@@ -49,37 +49,41 @@ function WelcomeServers({
   onServerJoined,
   onOpenDirectMessages,
   onServerCreated,
+  onClearError,
 }) {
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [openJoinInvite, setOpenJoinInvite] = useState(false)
+  const [serverToJoin, setServerToJoin] = useState(null)
 
   const sidebarHeader = (
-    <div className="border-b border-white/10 p-5">
-      <p className="text-xs font-bold uppercase tracking-[0.14em] text-teal-400">
+    <div className="border-b border-teal-400/15 p-5">
+      <p className="gamer-eyebrow text-[10px] text-teal-300">
         Primeros pasos
       </p>
-      <h2 className="mt-2 text-xl font-black text-white">Explora o crea</h2>
+      <h2 className="gamer-display mt-2 text-lg text-white">Explora o crea</h2>
     </div>
   )
 
   const sidebarContent = (
     <div className="space-y-3 p-4 text-sm leading-6 text-slate-400">
-      <button
-        type="button"
-        className="flex w-full items-center justify-center gap-2 rounded-xl border border-teal-500/40 bg-teal-500/10 px-3 py-3 text-sm font-bold text-teal-300 transition hover:bg-teal-500/20"
-        onClick={() => setIsCreateOpen(true)}
-      >
-        <Plus size={18} />
-        Crear servidor
-      </button>
-      <button
-        type="button"
-        className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-slate-900 px-3 py-3 text-sm font-bold text-white transition hover:border-teal-500/40 hover:bg-teal-950/40"
-        onClick={() => setOpenJoinInvite(true)}
-      >
-        <TicketPlus size={18} />
-        Unirme con código
-      </button>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          className="gamer-btn flex items-center justify-center gap-1.5 rounded-xl border border-[#57f287]/40 bg-[#57f287]/10 px-2 py-3 text-[10px] text-[#57f287] transition hover:bg-[#57f287]/20 sm:text-[11px]"
+          onClick={() => setIsCreateOpen(true)}
+        >
+          <Plus size={16} className="shrink-0" />
+          <span className="truncate">Crear</span>
+        </button>
+        <button
+          type="button"
+          className="gamer-btn flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-2 py-3 text-[10px] text-white transition hover:border-teal-400/40 hover:bg-teal-400/10 sm:text-[11px]"
+          onClick={() => setOpenJoinInvite(true)}
+        >
+          <TicketPlus size={16} className="shrink-0" />
+          <span className="truncate">Código</span>
+        </button>
+      </div>
       <p>
         Únete a una comunidad pública, crea la tuya, o entra a una privada con
         código de invitación.
@@ -104,41 +108,41 @@ function WelcomeServers({
         sidebarHeader={sidebarHeader}
         sidebarContent={sidebarContent}
       >
-        <main className="h-full overflow-y-auto overflow-x-hidden bg-slate-950 text-slate-100">
-          <section className="relative overflow-hidden bg-slate-950 px-5 py-20 text-white">
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(20,184,166,0.22),transparent_30%),radial-gradient(circle_at_85%_50%,rgba(34,211,238,0.12),transparent_30%)]" />
+        <main className="h-full overflow-y-auto overflow-x-hidden bg-[#030712] text-slate-100">
+          <section className="relative overflow-hidden bg-[#030712] px-5 py-20 text-white">
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_20%_20%,rgba(87,242,135,0.14),transparent_40%),radial-gradient(ellipse_at_85%_50%,rgba(45,212,191,0.1),transparent_35%)]" />
             <div className="relative mx-auto max-w-3xl text-center">
-              <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-teal-400 text-slate-950">
+              <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#57f287] text-slate-950">
                 <Compass size={28} />
               </span>
-              <p className="mt-7 text-sm font-bold uppercase tracking-[0.16em] text-teal-300">
+              <p className="gamer-eyebrow mt-7 text-[11px] text-teal-300">
                 Comunidad
               </p>
-              <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-6xl">
+              <h1 className="gamer-display mt-3 text-4xl text-white sm:text-6xl">
                 Encuentra tu gente.
-                <span className="block bg-gradient-to-r from-teal-300 to-cyan-300 bg-clip-text text-transparent">
+                <span className="mt-2 block text-[#57f287]">
                   O créala tú.
                 </span>
               </h1>
               <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-slate-300">
                 Explora comunidades públicas o lanza tu propio servidor en segundos.
               </p>
-              <div className="mt-8 flex w-full flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center sm:justify-center">
+              <div className="mt-6 grid grid-cols-2 gap-2 sm:mt-8 sm:flex sm:flex-row sm:items-center sm:justify-center sm:gap-3">
                 <button
                   type="button"
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-teal-500 px-5 font-bold text-slate-950 transition hover:bg-teal-400"
+                  className="gamer-btn inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-[#57f287] px-3 text-[10px] text-slate-950 transition hover:bg-[#7af5a0] sm:min-h-12 sm:gap-2 sm:px-5 sm:text-xs"
                   onClick={() => setIsCreateOpen(true)}
                 >
-                  <Plus size={18} />
-                  Crear mi servidor
+                  <Plus size={16} className="shrink-0" />
+                  <span className="truncate">Crear servidor</span>
                 </button>
                 <button
                   type="button"
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 font-bold text-white transition hover:border-teal-400/50 hover:bg-teal-500/10"
+                  className="gamer-btn inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-teal-400/30 bg-teal-400/10 px-3 text-[10px] text-teal-100 transition hover:bg-teal-400/20 sm:min-h-12 sm:gap-2 sm:px-5 sm:text-xs"
                   onClick={() => setOpenJoinInvite(true)}
                 >
-                  <TicketPlus size={18} />
-                  Unirme con código
+                  <TicketPlus size={16} className="shrink-0" />
+                  <span className="truncate">Unirme</span>
                 </button>
               </div>
             </div>
@@ -147,10 +151,10 @@ function WelcomeServers({
           <section className="mx-auto max-w-7xl px-5 py-14">
             <div className="flex flex-col justify-between gap-4 text-center sm:flex-row sm:items-end sm:text-left">
               <div>
-                <p className="text-sm font-bold uppercase tracking-[0.14em] text-teal-400">
+                <p className="gamer-eyebrow text-[10px] text-teal-300">
                   Comunidades públicas
                 </p>
-                <h2 className="mt-2 text-3xl font-black tracking-tight text-white">
+                <h2 className="gamer-display mt-2 text-2xl text-white sm:text-3xl">
                   Encuentra tu lugar
                 </h2>
               </div>
@@ -160,55 +164,50 @@ function WelcomeServers({
             </div>
 
             {error ? (
-              <div className="mt-6 flex items-start gap-3 rounded-xl border border-red-900 bg-red-950/40 p-4 text-sm text-red-300">
+              <div className="mt-6 flex items-start gap-3 rounded-xl border border-rose-400/30 bg-rose-500/10 p-4 text-sm text-rose-200">
                 <AlertCircle className="mt-0.5 shrink-0" size={18} />
                 {error}
               </div>
             ) : null}
 
             {servers.length === 0 ? (
-              <div className="mt-8 rounded-2xl border border-dashed border-white/15 bg-slate-900 p-10 text-center">
+              <div className="gamer-panel mt-8 rounded-2xl bg-[#0a1220] p-10 text-center">
                 <Server className="mx-auto text-slate-500" size={34} />
-                <h3 className="mt-4 text-xl font-bold text-white">
+                <h3 className="gamer-display mt-4 text-xl text-white">
                   Todavía no hay comunidades públicas
                 </h3>
                 <p className="mt-2 text-slate-400">Sé el primero en crear un servidor.</p>
               </div>
             ) : (
-              <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-                {servers.map((server) => {
-                  const isJoining = joiningServerId === server.id
-
-                  return (
-                    <article
-                      key={server.id}
-                      className="flex min-h-64 flex-col rounded-2xl border border-white/10 bg-slate-900 p-6 shadow-sm transition hover:-translate-y-1 hover:border-teal-500/40 hover:shadow-xl"
+              <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
+                {servers.map((server) => (
+                  <article
+                    key={server.id}
+                    className="gamer-panel flex flex-col items-center rounded-2xl bg-[#0a1220] p-4 text-center transition hover:-translate-y-1 hover:border-[#57f287]/40 sm:p-6"
+                  >
+                    <span className="grid size-11 place-items-center rounded-xl bg-[#57f287] text-xs font-bold text-slate-950 sm:size-12 sm:text-sm">
+                      {getInitials(server.name)}
+                    </span>
+                    <h3
+                      className="mt-3 line-clamp-2 w-full text-sm font-bold leading-5 text-white sm:mt-4 sm:text-base"
+                      title={server.name}
                     >
-                      <div className="flex items-start justify-between gap-4">
-                        <span className="grid size-12 place-items-center rounded-xl bg-teal-400 text-sm font-bold text-slate-950">
-                          {getInitials(server.name)}
-                        </span>
-                        <span className="flex items-center gap-1.5 rounded-full bg-teal-500/10 px-3 py-1 text-xs font-bold text-teal-300">
-                          <UsersRound size={14} /> Pública
-                        </span>
-                      </div>
-                      <h3 className="mt-6 text-xl font-bold text-white">{server.name}</h3>
-                      <p className="mt-2 flex-1 leading-7 text-slate-400">
-                        {server.description || 'Una comunidad abierta para conversar y compartir.'}
-                      </p>
-                      <button
-                        type="button"
-                        className="mt-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 font-bold text-white transition hover:bg-teal-500 disabled:cursor-not-allowed disabled:bg-slate-700"
-                        disabled={Boolean(joiningServerId)}
-                        onClick={() => onJoin(server)}
-                      >
-                        {isJoining ? <LoaderCircle className="animate-spin" size={18} /> : null}
-                        {isJoining ? 'Uniéndote…' : 'Unirme'}
-                        {!isJoining ? <ArrowRight size={18} /> : null}
-                      </button>
-                    </article>
-                  )
-                })}
+                      {server.name}
+                    </h3>
+                    <button
+                      type="button"
+                      className="gamer-btn mt-4 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-full bg-[#57f287] px-3 text-[10px] text-slate-950 transition hover:bg-[#7af5a0] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400 sm:mt-5 sm:min-h-11 sm:px-4 sm:text-xs"
+                      disabled={Boolean(joiningServerId)}
+                      onClick={() => {
+                        onClearError?.()
+                        setServerToJoin(server)
+                      }}
+                    >
+                      Unirme
+                      <ArrowRight size={16} />
+                    </button>
+                  </article>
+                ))}
               </div>
             )}
           </section>
@@ -219,6 +218,23 @@ function WelcomeServers({
         open={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
         onCreated={onServerCreated}
+      />
+
+      <JoinServerModal
+        open={Boolean(serverToJoin)}
+        server={serverToJoin}
+        isSubmitting={Boolean(joiningServerId)}
+        error={error}
+        onClose={() => {
+          if (!joiningServerId) {
+            setServerToJoin(null)
+            onClearError?.()
+          }
+        }}
+        onConfirm={async (server) => {
+          const joined = await onJoin(server)
+          if (joined) setServerToJoin(null)
+        }}
       />
     </>
   )
@@ -244,18 +260,15 @@ function AppHome({
 
     async function loadHome() {
       try {
-        const loadedMemberships = await getMyServersUseCase.execute()
+        const [loadedMemberships, publicServers] = await Promise.all([
+          getMyServersUseCase.execute(),
+          getServersUseCase.execute(),
+        ])
         if (!isActive) return
 
         setMemberships(loadedMemberships)
         onServersLoaded(loadedMemberships.map((membership) => membership.server))
-
-        if (loadedMemberships.length === 0) {
-          const servers = await getServersUseCase.execute()
-          if (!isActive) return
-          setAvailableServers(servers)
-        }
-
+        setAvailableServers(publicServers)
         setError('')
       } catch (currentError) {
         if (isActive) setError(currentError.message)
@@ -270,15 +283,30 @@ function AppHome({
     }
   }, [onServersLoaded])
 
+  const joinedServerIds = new Set(
+    memberships.map((membership) => membership.server?.id).filter(Boolean),
+  )
+  const discoverableServers = availableServers.filter(
+    (server) => !joinedServerIds.has(server.id),
+  )
+
   async function handleJoin(server) {
     try {
       setJoiningServerId(server.id)
       setError('')
       const membership = await joinServerUseCase.execute({ serverId: server.id })
-      setMemberships([membership])
+      setMemberships((current) => {
+        const exists = current.some((item) => item.server?.id === membership.server?.id)
+        return exists ? current : [...current, membership]
+      })
+      setAvailableServers((current) =>
+        current.filter((item) => item.id !== server.id),
+      )
       onServerJoined(membership.server)
+      return true
     } catch (currentError) {
       setError(currentError.message)
+      return false
     } finally {
       setJoiningServerId('')
     }
@@ -299,6 +327,9 @@ function AppHome({
       const exists = current.some((item) => item.server.id === server.id)
       return exists ? current : [membership, ...current]
     })
+    setAvailableServers((current) =>
+      current.filter((item) => item.id !== server.id),
+    )
     onServerJoined(server)
     onServerSelected(server)
   }
@@ -310,6 +341,11 @@ function AppHome({
       <ChatHome
         currentUser={currentUser}
         servers={memberships.map((membership) => membership.server)}
+        publicServers={discoverableServers}
+        joinError={error}
+        joiningServerId={joiningServerId}
+        onJoinPublicServer={handleJoin}
+        onClearJoinError={() => setError('')}
         onLogout={onLogout}
         onProfile={onProfile}
         onServerJoined={onServerJoined}
@@ -323,7 +359,7 @@ function AppHome({
   return (
     <WelcomeServers
       currentUser={currentUser}
-      servers={availableServers}
+      servers={discoverableServers}
       error={error}
       joiningServerId={joiningServerId}
       onJoin={handleJoin}
@@ -332,6 +368,7 @@ function AppHome({
       onServerJoined={onServerJoined}
       onOpenDirectMessages={onOpenDirectMessages}
       onServerCreated={handleServerCreated}
+      onClearError={() => setError('')}
     />
   )
 }

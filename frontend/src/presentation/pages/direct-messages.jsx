@@ -85,6 +85,32 @@ function formatLastSeen(date) {
   }).format(value)}`
 }
 
+function isSameCalendarDay(left, right) {
+  const a = new Date(left)
+  const b = new Date(right)
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  )
+}
+
+function formatDayLabel(date) {
+  const value = new Date(date)
+  const today = new Date()
+  const yesterday = new Date()
+  yesterday.setDate(today.getDate() - 1)
+
+  if (isSameCalendarDay(value, today)) return 'Hoy'
+  if (isSameCalendarDay(value, yesterday)) return 'Ayer'
+
+  return new Intl.DateTimeFormat('es', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(value)
+}
+
 function mergeUserProfiles(...users) {
   return users
     .filter(Boolean)
@@ -97,7 +123,7 @@ function mergeUserProfiles(...users) {
       avatarUrl: user.avatarUrl ?? merged.avatarUrl ?? null,
       status: user.status ?? merged.status,
       lastSeen: user.lastSeen ?? merged.lastSeen,
-    }), {});
+    }), {})
 }
 
 function getDisplayName(user, fallbackLabel = '') {
@@ -180,28 +206,31 @@ function getPeerPresence(peer, peerTyping) {
   if (peerTyping) {
     return {
       text: 'escribiendo…',
-      className: 'font-medium text-teal-600 dark:text-teal-400',
-      dotClassName: 'bg-teal-500',
+      className: 'font-medium text-[#57f287]',
+      dotClassName: 'bg-[#57f287] shadow-[0_0_8px_#57f287]',
     }
   }
 
   if (peer?.status === 'online') {
     return {
       text: 'en línea',
-      className: 'text-emerald-600 dark:text-emerald-400',
-      dotClassName: 'bg-emerald-500',
+      className: 'text-[#57f287]',
+      dotClassName: 'bg-[#57f287]',
     }
   }
 
   return {
     text: formatLastSeen(peer?.lastSeen),
-    className: 'text-slate-500 dark:text-slate-400',
-    dotClassName: 'bg-slate-400',
+    className: 'text-slate-500',
+    dotClassName: 'bg-slate-500',
   }
 }
 
-function MessageStatusTicks({ status, isMine }) {
+function MessageStatusTicks({ status, isMine, tone = 'bubble' }) {
   if (!isMine) return null
+
+  const muted = tone === 'sidebar' ? 'text-slate-500' : 'text-white/55'
+  const delivered = tone === 'sidebar' ? 'text-slate-400' : 'text-white/80'
 
   if (status === 'seen') {
     return (
@@ -210,7 +239,7 @@ function MessageStatusTicks({ status, isMine }) {
         title="Visto"
         aria-label="Visto"
       >
-        <CheckCheck size={14} className="text-sky-300" strokeWidth={2.6} />
+        <CheckCheck size={14} className="text-[#57f287]" strokeWidth={2.6} />
       </span>
     )
   }
@@ -222,7 +251,7 @@ function MessageStatusTicks({ status, isMine }) {
         title="Recibido"
         aria-label="Recibido"
       >
-        <CheckCheck size={14} className="text-teal-100/90" strokeWidth={2.4} />
+        <CheckCheck size={14} className={delivered} strokeWidth={2.4} />
       </span>
     )
   }
@@ -233,7 +262,7 @@ function MessageStatusTicks({ status, isMine }) {
       title="Enviado"
       aria-label="Enviado"
     >
-      <Check size={14} className="text-teal-100/80" strokeWidth={2.4} />
+      <Check size={14} className={muted} strokeWidth={2.4} />
     </span>
   )
 }
@@ -246,7 +275,9 @@ function UnreadBadge({ count, isActive = false }) {
   return (
     <span
       className={`inline-flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-none ${
-        isActive ? 'bg-white text-teal-700' : 'bg-teal-600 text-white'
+        isActive
+          ? 'bg-[#57f287] text-slate-950'
+          : 'bg-[#57f287]/20 text-[#57f287] ring-1 ring-[#57f287]/40'
       }`}
       aria-label={`${label} mensajes sin leer`}
     >
@@ -257,17 +288,18 @@ function UnreadBadge({ count, isActive = false }) {
 
 function TypingDots({ name }) {
   return (
-    <div className="flex items-end gap-2">
-      <div className="rounded-2xl rounded-bl-md bg-white px-3.5 py-2.5 shadow-sm dark:bg-slate-800">
-        <div className="flex items-center gap-1.5" aria-label={`${name} está escribiendo`}>
-          <span className="size-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:-0.2s]" />
-          <span className="size-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:-0.1s]" />
-          <span className="size-1.5 animate-bounce rounded-full bg-slate-400" />
+    <div className="mt-1 flex w-full min-w-0 items-end gap-2">
+      <div className="size-8 shrink-0 sm:size-9" aria-hidden />
+      <div
+        className="rounded-2xl rounded-bl-md border border-white/10 bg-[#111827] px-3.5 py-2.5"
+        aria-label={`${name} está escribiendo`}
+      >
+        <div className="flex items-center gap-1.5">
+          <span className="size-1.5 animate-bounce rounded-full bg-[#57f287] [animation-delay:-0.2s]" />
+          <span className="size-1.5 animate-bounce rounded-full bg-[#57f287] [animation-delay:-0.1s]" />
+          <span className="size-1.5 animate-bounce rounded-full bg-[#57f287]" />
         </div>
       </div>
-      <p className="pb-1 text-xs text-slate-500 dark:text-slate-400">
-        escribiendo…
-      </p>
     </div>
   )
 }
@@ -417,23 +449,21 @@ function DirectMessagesPage({
   }
 
   const sidebarHeader = (
-    <div className="border-b border-slate-200 p-4 dark:border-white/10">
+    <div className="border-b border-teal-400/15 p-5">
       <button
         type="button"
-        className="mb-3 text-sm font-semibold text-slate-500 transition hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-300"
+        className="mb-3 text-sm font-semibold text-slate-400 transition hover:text-[#57f287]"
         onClick={onBack}
       >
         ← Volver al inicio
       </button>
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <MessageCircle size={18} className="text-teal-600 dark:text-teal-400" />
-          <h1 className="text-lg font-black">Mensajes directos</h1>
-        </div>
+      <p className="gamer-eyebrow text-[10px] text-teal-300">LinkChat · MD</p>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <h1 className="gamer-display text-lg text-white">Mensajes directos</h1>
         <UnreadBadge count={totalUnreadCount} />
       </div>
-      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-        Chats internos 1 a 1 entre usuarios.
+      <p className="mt-2 text-sm leading-6 text-slate-400">
+        Chats 1 a 1 con tu gente.
       </p>
     </div>
   )
@@ -441,14 +471,14 @@ function DirectMessagesPage({
   const sidebarContent = (
     <section className="p-3">
       {isLoadingConversations ? (
-        <p className="flex items-center gap-2 rounded-lg bg-slate-100 p-3 text-sm text-slate-500 dark:bg-white/10 dark:text-slate-300">
-          <LoaderCircle className="animate-spin" size={16} />
+        <p className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#111827] p-3 text-sm text-slate-400">
+          <LoaderCircle className="animate-spin text-[#57f287]" size={16} />
           Cargando conversaciones…
         </p>
       ) : null}
 
       {!isLoadingConversations && conversations.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500 dark:border-white/10 dark:bg-slate-900 dark:text-slate-400">
+        <div className="rounded-xl border border-dashed border-teal-400/20 bg-[#0a1220]/60 p-4 text-sm text-slate-400">
           Aún no tienes mensajes directos. Abre un chat desde los miembros de un servidor.
         </div>
       ) : null}
@@ -459,6 +489,13 @@ function DirectMessagesPage({
           const peer = resolveConversationPeer(conversation, selectedTargetUser)
           const peerLabel = getDisplayName(peer)
           const hasUnread = (conversation.unreadCount ?? 0) > 0
+          const lastIsMine =
+            conversation.lastSenderId &&
+            String(conversation.lastSenderId) === String(currentUser.id)
+          const lastStatus =
+            lastIsMine && isActive && messages.length > 0
+              ? messages[messages.length - 1]?.status
+              : conversation.lastMessageStatus
 
           return (
             <button
@@ -466,10 +503,10 @@ function DirectMessagesPage({
               type="button"
               className={`flex min-w-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
                 isActive
-                  ? 'bg-teal-600 text-white'
+                  ? 'app-channel-active'
                   : hasUnread
-                    ? 'bg-teal-50 text-slate-800 hover:bg-teal-100 dark:bg-teal-950/30 dark:text-slate-100 dark:hover:bg-teal-950/50'
-                    : 'bg-slate-50 text-slate-700 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-white/10'
+                    ? 'border border-[#57f287]/25 bg-[#57f287]/10 text-white hover:bg-[#57f287]/15'
+                    : 'border border-white/10 bg-[#111827] text-slate-200 hover:border-[#57f287]/30 hover:bg-[#57f287]/5'
               }`}
               onClick={() => handleSelectConversation(conversation)}
             >
@@ -481,33 +518,38 @@ function DirectMessagesPage({
                   textClassName="text-xs"
                 />
                 <span
-                  className={`absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-white dark:border-slate-900 ${
-                    peer?.status === 'online' ? 'bg-emerald-500' : 'bg-slate-400'
+                  className={`absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-[#0a1220] ${
+                    peer?.status === 'online' ? 'bg-[#57f287]' : 'bg-slate-500'
                   }`}
                 />
               </div>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center justify-between gap-2">
-                  <strong className={`truncate text-sm ${hasUnread && !isActive ? 'font-black' : ''}`}>
+                  <strong className={`truncate text-sm ${hasUnread && !isActive ? 'font-black text-white' : 'text-white'}`}>
                     {peerLabel || 'Cargando…'}
                   </strong>
                   <span className="flex shrink-0 items-center gap-1.5">
-                    <time className={`text-[11px] ${isActive ? 'text-teal-100' : 'text-slate-400'}`}>
+                    <time className="text-[11px] text-slate-500">
                       {formatPreviewDate(conversation.lastMessageAt ?? conversation.updatedAt)}
                     </time>
                     <UnreadBadge count={conversation.unreadCount} isActive={isActive} />
                   </span>
                 </span>
                 <span
-                  className={`mt-0.5 block truncate text-xs ${
-                    isActive
-                      ? 'text-teal-100'
-                      : hasUnread
-                        ? 'font-semibold text-slate-700 dark:text-slate-200'
-                        : 'text-slate-500 dark:text-slate-400'
+                  className={`mt-0.5 flex min-w-0 items-center gap-1.5 text-xs ${
+                    hasUnread ? 'font-semibold text-slate-200' : 'text-slate-500'
                   }`}
                 >
-                  {conversation.lastMessagePreview || 'Sin mensajes todavía'}
+                  {lastIsMine ? (
+                    <MessageStatusTicks
+                      status={lastStatus || 'sent'}
+                      isMine
+                      tone="sidebar"
+                    />
+                  ) : null}
+                  <span className="truncate">
+                    {conversation.lastMessagePreview || 'Sin mensajes todavía'}
+                  </span>
                 </span>
               </span>
             </button>
@@ -536,8 +578,10 @@ function DirectMessagesPage({
       sidebarContent={sidebarContent}
       mobileTitle={peerName || 'Mensajes directos'}
     >
-      <section className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-slate-50 dark:bg-slate-900">
-        <header className="flex min-h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3 dark:border-white/10 dark:bg-slate-950 sm:min-h-16 sm:px-5 lg:min-h-20">
+      <section className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-[#030712]">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_12%_0%,rgba(87,242,135,0.08),transparent_42%),radial-gradient(ellipse_at_90%_100%,rgba(45,212,191,0.06),transparent_40%)]" />
+
+        <header className="relative z-10 flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-teal-400/15 bg-[#0a1220]/90 px-3 backdrop-blur-sm sm:min-h-16 sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
             {activePeer ? (
               <>
@@ -549,31 +593,31 @@ function DirectMessagesPage({
                     textClassName="text-xs"
                   />
                   <span
-                    className={`absolute bottom-0 right-0 size-3 rounded-full border-2 border-white dark:border-slate-950 ${peerPresence.dotClassName}`}
+                    className={`absolute bottom-0 right-0 size-3 rounded-full border-2 border-[#0a1220] ${peerPresence.dotClassName}`}
                   />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="truncate text-lg font-semibold sm:text-xl">
+                  <h2 className="gamer-display truncate text-sm text-white sm:text-base">
                     {peerName || 'Contacto'}
                   </h2>
-                  <p className={`truncate text-xs sm:text-sm ${peerPresence.className}`}>
+                  <p className={`truncate text-[11px] sm:text-xs ${peerPresence.className}`}>
                     {peerPresence.text}
                   </p>
                 </div>
               </>
             ) : (
               <div className="min-w-0">
-                <p className="text-xs font-bold uppercase tracking-normal text-teal-600 dark:text-teal-400">
-                  Mensajes directos
-                </p>
-                <h2 className="text-lg font-semibold sm:text-xl">Selecciona una conversación</h2>
+                <p className="gamer-eyebrow text-[10px] text-teal-300">Mensajes directos</p>
+                <h2 className="gamer-display mt-1 text-sm text-white sm:text-base">
+                  Selecciona una conversación
+                </h2>
               </div>
             )}
           </div>
         </header>
 
         {error ? (
-          <div className="mx-4 mt-4 flex shrink-0 items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+          <div className="relative z-10 mx-3 mt-3 flex shrink-0 items-start gap-3 rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm text-rose-200 sm:mx-4">
             <AlertCircle className="mt-0.5 shrink-0" size={18} />
             <span>{error}</span>
           </div>
@@ -581,37 +625,46 @@ function DirectMessagesPage({
 
         <div
           ref={messagesContainerRef}
-          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-3 sm:px-5 sm:py-4"
+          className="relative z-10 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-2 py-3 sm:px-3 sm:py-4"
         >
           {!activePeer ? (
-            <div className="grid h-full place-items-center text-center text-slate-500 dark:text-slate-400">
-              <div className="max-w-md space-y-3 px-4">
-                <MessageCircle className="mx-auto text-teal-500" size={42} />
-                <p className="text-lg font-semibold text-slate-700 dark:text-slate-200">
-                  Tus mensajes directos viven aquí
+            <div className="grid h-full place-items-center px-4 text-center">
+              <div className="gamer-panel max-w-sm rounded-2xl bg-[#0a1220]/80 p-8">
+                <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#57f287]/15 text-[#57f287]">
+                  <MessageCircle size={28} />
+                </span>
+                <p className="gamer-display mt-4 text-lg text-white">
+                  Tus mensajes viven aquí
                 </p>
-                <p className="text-sm leading-6">
-                  En móvil o tablet, abre el menú ☰ y elige una conversación.
-                </p>
-                <p className="text-sm leading-6">
-                  Elige una conversación en la barra lateral o abre un chat desde los miembros de un servidor.
+                <p className="mt-2 text-sm leading-6 text-slate-400">
+                  En móvil abre el menú y elige una conversación, o inicia un chat desde los miembros de un servidor.
                 </p>
               </div>
             </div>
           ) : isLoadingMessages && messages.length === 0 ? (
-            <div className="grid h-full place-items-center text-slate-500 dark:text-slate-400">
-              <LoaderCircle className="animate-spin" size={24} />
+            <div className="grid h-full place-items-center text-slate-400">
+              <LoaderCircle className="animate-spin text-[#57f287]" size={28} />
             </div>
           ) : messages.length === 0 && !peerTyping ? (
-            <div className="grid h-full place-items-center text-center text-slate-500 dark:text-slate-400">
-              <p>
-                Este es el comienzo de tu conversación con{' '}
-                <strong>{peerName}</strong>.
-              </p>
+            <div className="grid h-full place-items-center px-4 text-center">
+              <div className="max-w-md">
+                <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#57f287] text-slate-950">
+                  <MessageCircle size={28} />
+                </span>
+                <h3 className="gamer-display mt-5 text-xl text-white">
+                  @{peerName || 'contacto'}
+                </h3>
+                <p className="mt-3 text-sm leading-7 text-slate-400">
+                  Este es el comienzo de tu conversación. Envía el primer mensaje.
+                </p>
+              </div>
             </div>
           ) : (
-            <div className="grid gap-3">
-              {messages.map((message) => {
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 pb-2 sm:gap-2.5">
+              {messages.map((message, index) => {
+                const previous = messages[index - 1]
+                const showDayDivider =
+                  !previous || !isSameCalendarDay(previous.createdAt, message.createdAt)
                 const isMine = String(message.senderId) === String(currentUser.id)
                 const senderLabel = resolveMessageSenderLabel(message, currentUser, activePeer)
                 const messageUser = isMine
@@ -625,71 +678,84 @@ function DirectMessagesPage({
                 const isDeleted = Boolean(message.deletedForEveryone)
 
                 return (
-                  <div
-                    key={message.id}
-                    className={`group flex w-full min-w-0 items-end gap-2 ${isMine ? 'flex-row-reverse' : ''}`}
-                  >
-                    <UserAvatar
-                      user={messageUser}
-                      className="size-8 shrink-0 sm:size-9"
-                      textClassName="text-xs"
-                    />
+                  <div key={message.id}>
+                    {showDayDivider ? (
+                      <div className="my-3 flex items-center gap-3 px-1 sm:my-4">
+                        <div className="h-px flex-1 bg-teal-400/15" />
+                        <span className="gamer-chip shrink-0 text-[9px] text-slate-500">
+                          {formatDayLabel(message.createdAt)}
+                        </span>
+                        <div className="h-px flex-1 bg-teal-400/15" />
+                      </div>
+                    ) : null}
+
                     <div
-                      className={`relative min-w-0 max-w-[min(85%,28rem)] sm:max-w-[min(75%,42rem)] ${
-                        isMine ? 'ml-auto' : 'mr-auto'
+                      className={`group flex w-full min-w-0 items-end gap-2 ${
+                        isMine ? 'flex-row-reverse' : ''
                       }`}
                     >
-                      <button
-                        type="button"
-                        className={`absolute top-1 z-10 grid size-7 place-items-center rounded-full bg-slate-900/70 text-white opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 ${
-                          isMine ? '-left-9' : '-right-9'
-                        }`}
-                        onClick={() => openMessageMenu(message)}
-                        aria-label="Opciones del mensaje"
-                      >
-                        <MoreVertical size={14} />
-                      </button>
-                      <article
-                        className={`max-w-full overflow-hidden rounded-2xl px-3 py-2.5 shadow-sm sm:px-3.5 ${
-                          isMine
-                            ? 'rounded-br-md bg-teal-700 text-white'
-                            : 'rounded-bl-md bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100'
+                      <UserAvatar
+                        user={messageUser}
+                        className="size-8 shrink-0 sm:size-9"
+                        textClassName="text-xs"
+                      />
+                      <div
+                        className={`relative min-w-0 max-w-[min(85%,28rem)] sm:max-w-[min(75%,42rem)] ${
+                          isMine ? 'ml-auto' : 'mr-auto'
                         }`}
                       >
-                        <p
-                          className={`mb-1 text-xs font-bold ${
-                            isMine ? 'text-teal-100' : 'text-teal-700 dark:text-teal-300'
+                        <button
+                          type="button"
+                          className={`absolute top-1 z-10 grid size-7 place-items-center rounded-full bg-[#030712]/85 text-slate-200 opacity-100 ring-1 ring-white/10 transition hover:text-[#57f287] sm:opacity-0 sm:group-hover:opacity-100 ${
+                            isMine ? '-left-9' : '-right-9'
+                          }`}
+                          onClick={() => openMessageMenu(message)}
+                          aria-label="Opciones del mensaje"
+                        >
+                          <MoreVertical size={14} />
+                        </button>
+                        <article
+                          className={`max-w-full overflow-hidden rounded-2xl px-3 py-2.5 shadow-sm sm:px-3.5 ${
+                            isMine
+                              ? 'rounded-br-md bg-[#0f3d2e] text-white ring-1 ring-[#57f287]/25'
+                              : 'rounded-bl-md bg-[#111827] text-slate-100 ring-1 ring-white/10'
                           }`}
                         >
-                          {isMine ? 'Tú' : senderLabel}
-                        </p>
-                        {isDeleted ? (
-                          <p className={`italic text-[15px] leading-6 ${isMine ? 'text-teal-100' : 'text-slate-500'}`}>
-                            Este mensaje fue eliminado
-                          </p>
-                        ) : (
                           <p
-                            className={`max-w-full whitespace-pre-wrap break-all text-[15px] leading-6 [overflow-wrap:anywhere] ${
-                              isMine ? 'text-white' : 'text-slate-900 dark:text-slate-100'
+                            className={`mb-1 text-xs font-bold ${
+                              isMine ? 'text-[#57f287]' : 'text-teal-300'
                             }`}
                           >
-                            {message.content}
+                            {isMine ? 'Tú' : senderLabel}
                           </p>
-                        )}
-                        <div
-                          className={`mt-2 flex items-center justify-end gap-2 ${
-                            isMine ? 'text-teal-50/90' : 'text-slate-400'
-                          }`}
-                        >
-                          {message.editedAt && !isDeleted ? (
-                            <span className="text-[10px] italic">editado</span>
-                          ) : null}
-                          <time className="shrink-0 text-[11px] tabular-nums leading-none">
-                            {formatTime(message.createdAt)}
-                          </time>
-                          <MessageStatusTicks status={message.status} isMine={isMine} />
-                        </div>
-                      </article>
+                          {isDeleted ? (
+                            <p
+                              className={`text-[15px] italic leading-6 ${
+                                isMine ? 'text-white/70' : 'text-slate-500'
+                              }`}
+                            >
+                              Este mensaje fue eliminado
+                            </p>
+                          ) : (
+                            <p className="max-w-full whitespace-pre-wrap break-words text-[15px] leading-6 text-white [overflow-wrap:anywhere]">
+                              {message.content}
+                            </p>
+                          )}
+                          <div
+                            className={`mt-1.5 flex items-center justify-end gap-1.5 ${
+                              isMine ? 'text-white/70' : 'text-slate-500'
+                            }`}
+                          >
+                            {message.editedAt && !isDeleted ? (
+                              <span className="text-[10px] italic">editado</span>
+                            ) : null}
+                            <time className="shrink-0 text-[11px] tabular-nums leading-none">
+                              {formatTime(message.createdAt)}
+                            </time>
+                            <MessageStatusTicks status={message.status} isMine={isMine} />
+                          </div>
+                        </article>
+                      </div>
                     </div>
                   </div>
                 )
@@ -700,20 +766,31 @@ function DirectMessagesPage({
           )}
         </div>
 
-        <div className="safe-pb shrink-0 border-t border-slate-200 bg-white px-3 pb-3 pt-2 dark:border-white/10 dark:bg-slate-950 sm:px-4 sm:pb-4">
+        <div className="safe-pb relative z-10 shrink-0 border-t border-teal-400/15 bg-[#0a1220]/95 px-3 pb-3 pt-2 backdrop-blur-sm sm:px-4 sm:pb-4">
           {editingMessage ? (
-            <div className="mb-2 flex items-center justify-between rounded-lg bg-teal-50 px-3 py-2 text-sm text-teal-800 dark:bg-teal-950/40 dark:text-teal-200">
+            <div className="mb-2 flex items-center justify-between rounded-xl border border-[#57f287]/25 bg-[#57f287]/10 px-3 py-2 text-sm text-[#57f287]">
               <span className="inline-flex items-center gap-2 font-semibold">
                 <Pencil size={14} /> Editando mensaje
               </span>
-              <button type="button" className="font-semibold" onClick={handleCancelEdit}>
+              <button
+                type="button"
+                className="font-semibold text-slate-300 transition hover:text-white"
+                onClick={handleCancelEdit}
+              >
                 Cancelar
               </button>
             </div>
           ) : null}
-          <form className="flex gap-2 sm:gap-3" onSubmit={handleSendMessage}>
+
+          <form
+            className="flex items-end gap-2 rounded-2xl border border-white/10 bg-[#111827] p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition focus-within:border-[#57f287]/40 focus-within:ring-4 focus-within:ring-[#57f287]/10 sm:gap-3 sm:p-2.5"
+            onSubmit={handleSendMessage}
+          >
+            <span className="mb-2.5 hidden size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-slate-500 sm:grid">
+              <MessageCircle size={16} />
+            </span>
             <input
-              className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-base outline-none transition focus:border-teal-500 focus:ring-4 focus:ring-teal-100 dark:border-white/10 dark:bg-slate-800 dark:text-white dark:focus:ring-teal-900 sm:min-h-12 sm:px-4"
+              className="min-h-10 min-w-0 flex-1 bg-transparent px-1 text-base text-white outline-none placeholder:text-slate-500 sm:min-h-11 sm:px-2"
               type="text"
               placeholder={
                 editingMessage
@@ -728,11 +805,12 @@ function DirectMessagesPage({
             />
             <button
               type="submit"
-              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-700 px-3.5 font-bold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-slate-700 sm:min-h-12 sm:px-5"
+              className="gamer-btn inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#57f287] text-slate-950 transition hover:bg-[#7af5a0] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400 sm:size-11"
               disabled={!activePeer || !activeConversation?.id || !messageText.trim()}
+              aria-label={editingMessage ? 'Guardar mensaje' : 'Enviar mensaje'}
+              title={editingMessage ? 'Guardar' : 'Enviar'}
             >
               {editingMessage ? <Pencil size={18} /> : <Send size={18} />}
-              <span className="max-sm:hidden">{editingMessage ? 'Guardar' : 'Enviar'}</span>
             </button>
           </form>
         </div>
@@ -740,37 +818,42 @@ function DirectMessagesPage({
 
       {menuMessage ? (
         <div
-          className="fixed inset-0 z-50 grid place-items-end bg-slate-950/50 p-4 sm:place-items-center"
+          className="safe-px fixed inset-0 z-50 grid place-items-end bg-slate-950/80 py-0 backdrop-blur-sm sm:place-items-center sm:py-6"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closeMessageMenu()
           }}
         >
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl dark:border-white/10 dark:bg-slate-900">
-            <div className="flex items-center justify-between px-3 py-2">
-              <p className="text-sm font-bold">Mensaje</p>
-              <button type="button" onClick={closeMessageMenu} aria-label="Cerrar">
+          <div className="modal-sheet safe-pb w-full max-w-sm rounded-t-3xl border border-[#57f287]/20 bg-[#0a1220] p-2 shadow-2xl sm:rounded-3xl">
+            <div className="flex items-center justify-between px-3 py-3">
+              <p className="gamer-eyebrow text-[10px] text-teal-300">Mensaje</p>
+              <button
+                type="button"
+                className="grid size-8 place-items-center rounded-lg text-slate-400 transition hover:bg-white/10 hover:text-white"
+                onClick={closeMessageMenu}
+                aria-label="Cerrar"
+              >
                 <X size={18} />
               </button>
             </div>
             <button
               type="button"
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold hover:bg-slate-100 dark:hover:bg-white/10"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold text-white transition hover:bg-white/10"
               onClick={() => handleShowInfo(menuMessage)}
             >
-              <Info size={16} /> Información
+              <Info size={16} className="text-[#57f287]" /> Información
             </button>
             {String(menuMessage.senderId) === String(currentUser.id) && !menuMessage.deletedForEveryone ? (
               <button
                 type="button"
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold hover:bg-slate-100 dark:hover:bg-white/10"
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold text-white transition hover:bg-white/10"
                 onClick={() => handleStartEdit(menuMessage)}
               >
-                <Pencil size={16} /> Editar
+                <Pencil size={16} className="text-[#57f287]" /> Editar
               </button>
             ) : null}
             <button
               type="button"
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold text-rose-300 transition hover:bg-rose-500/10"
               onClick={() => handleDelete('me')}
             >
               <Trash2 size={16} /> Eliminar para mí
@@ -778,7 +861,7 @@ function DirectMessagesPage({
             {String(menuMessage.senderId) === String(currentUser.id) && !menuMessage.deletedForEveryone ? (
               <button
                 type="button"
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30"
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold text-rose-300 transition hover:bg-rose-500/10"
                 onClick={() => handleDelete('everyone')}
               >
                 <Trash2 size={16} /> Eliminar para todos
@@ -790,19 +873,27 @@ function DirectMessagesPage({
 
       {infoMessage ? (
         <div
-          className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4"
+          className="safe-px fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4 backdrop-blur-sm"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setInfoMessage(null)
           }}
         >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-slate-900">
+          <div className="w-full max-w-md rounded-3xl border border-[#57f287]/20 bg-[#0a1220] p-6 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-black">Información del mensaje</h3>
-              <button type="button" onClick={() => setInfoMessage(null)} aria-label="Cerrar">
+              <div>
+                <p className="gamer-eyebrow text-[10px] text-teal-300">Detalle</p>
+                <h3 className="gamer-display mt-1 text-xl text-white">Información</h3>
+              </div>
+              <button
+                type="button"
+                className="grid size-9 place-items-center rounded-xl text-slate-400 transition hover:bg-white/10 hover:text-white"
+                onClick={() => setInfoMessage(null)}
+                aria-label="Cerrar"
+              >
                 <X size={18} />
               </button>
             </div>
-            <div className="mt-4 space-y-3 text-sm">
+            <div className="mt-5 space-y-3 text-sm text-slate-300">
               <p>
                 <span className="font-semibold text-slate-500">Enviado:</span>{' '}
                 {formatDateTime(infoMessage.createdAt)}
@@ -821,13 +912,15 @@ function DirectMessagesPage({
               </p>
               <p>
                 <span className="font-semibold text-slate-500">Estado:</span>{' '}
-                {infoMessage.deletedForEveryone
-                  ? 'Eliminado'
-                  : infoMessage.status === 'seen'
-                    ? 'Visto'
-                    : infoMessage.status === 'delivered'
-                      ? 'Recibido'
-                      : 'Enviado'}
+                <span className="text-[#57f287]">
+                  {infoMessage.deletedForEveryone
+                    ? 'Eliminado'
+                    : infoMessage.status === 'seen'
+                      ? 'Visto'
+                      : infoMessage.status === 'delivered'
+                        ? 'Recibido'
+                        : 'Enviado'}
+                </span>
               </p>
             </div>
           </div>

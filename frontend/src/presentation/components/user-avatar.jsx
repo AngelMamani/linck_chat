@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { UserRound } from 'lucide-react'
 import { API_BASE_URL } from '../../infrastructure/config/appConfig.js'
 
@@ -33,6 +33,10 @@ function UserAvatar({
 
   const displayName = name ?? user?.name ?? user?.username ?? ''
   const imageUrl = getAvatarSrc(avatarUrl ?? user?.avatarUrl)
+
+  useEffect(() => {
+    setHasImageError(false)
+  }, [imageUrl])
 
   if (imageUrl && !hasImageError) {
     return (

@@ -410,6 +410,8 @@ export function useDirectMessages({ currentUser, activeConversationId, activeTar
                 ? "Mensaje eliminado"
                 : incomingMessage.content,
               lastSenderId: incomingMessage.senderId,
+              lastMessageId: String(incomingMessage.id),
+              lastMessageStatus: incomingMessage.status ?? "sent",
               unreadCount: isActiveConversation || isOwnMessage ? 0 : unreadCount,
             };
           }),
@@ -471,6 +473,37 @@ export function useDirectMessages({ currentUser, activeConversationId, activeTar
       if (!update?.id) return;
 
       setMessages((currentMessages) => applyStatusUpdate(currentMessages, update));
+
+      setConversations((currentConversations) =>
+        currentConversations.map((conversation) => {
+          if (String(conversation.id) !== String(update.conversationId)) {
+            return conversation;
+          }
+
+          const isLastMessage =
+            !conversation.lastMessageId ||
+            String(conversation.lastMessageId) === String(update.id) ||
+            (String(conversation.lastMessageId).startsWith("temp-") &&
+              String(conversation.lastSenderId) === String(update.senderId));
+
+          if (!isLastMessage) {
+            return conversation;
+          }
+
+          const currentRank = STATUS_RANK[conversation.lastMessageStatus] ?? 0;
+          const nextRank = STATUS_RANK[update.status] ?? 0;
+
+          if (nextRank <= currentRank) {
+            return conversation;
+          }
+
+          return {
+            ...conversation,
+            lastMessageId: String(update.id),
+            lastMessageStatus: update.status,
+          };
+        }),
+      );
     });
 
     socket.on("dm_unread_update", ({ conversationId, unreadCount }) => {
@@ -629,16 +662,31 @@ export function useDirectMessages({ currentUser, activeConversationId, activeTar
 
             return merged;
           });
-          setConversations((currentConversations) =>
-            applyOnlineSetToConversations(
+          setConversations((currentConversations) => {
+            const lastMessage = normalizedMessages[normalizedMessages.length - 1];
+
+            return applyOnlineSetToConversations(
               patchConversationPeer(
                 currentConversations,
                 activeConversationId,
                 enrichedConversation.peer,
+              ).map((conversation) =>
+                String(conversation.id) === String(activeConversationId) && lastMessage
+                  ? {
+                      ...conversation,
+                      lastMessageId: String(lastMessage.id),
+                      lastMessageStatus: lastMessage.status ?? "sent",
+                      lastSenderId: String(lastMessage.senderId),
+                      lastMessagePreview: lastMessage.deletedForEveryone
+                        ? "Mensaje eliminado"
+                        : lastMessage.content,
+                      lastMessageAt: lastMessage.createdAt,
+                    }
+                  : conversation,
               ),
               onlineUserIdsRef.current,
-            ),
-          );
+            );
+          });
           applyUnreadUpdate(activeConversationId, 0);
         } catch (currentError) {
           if (isActive) setError(currentError.message);
@@ -792,6 +840,8 @@ export function useDirectMessages({ currentUser, activeConversationId, activeTar
                 lastMessageAt: optimisticMessage.createdAt,
                 lastMessagePreview: trimmedContent,
                 lastSenderId: String(currentUser.id),
+                lastMessageId: String(optimisticMessage.id),
+                lastMessageStatus: "sent",
               }
             : conversation,
         ),
